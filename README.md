@@ -1,19 +1,33 @@
 # Trigger On Online
 
-An unofficial, free fan game for Windows, English and Japanese. It may close at any time.
+Free, unofficial fan game for Windows, in English and Japanese. It may close at any time.
 
-**Install:** download `TriggerOnOnline.zip` from [Releases](https://github.com/gyozadrift/trigger-on-online/releases), check its SHA-256, unzip it, start `TriggerOnOnline.exe`, then choose Sign In / Create Account. The game is not signed, so Windows may warn about an unknown publisher. The readme explains each step, what is kept and for how long.
+**[Download](https://github.com/gyozadrift/trigger-on-online/releases)**
 
-**The service is small for now:** one full match at a time (others wait in line) and up to 10 new accounts a day.
+1. Unzip `TriggerOnOnline.zip` into a new folder.
+2. Run `TriggerOnOnline.exe`.
+3. Choose **Sign In / Create Account**.
 
-**Contact:** open an issue in this repository. Issues are public, so do not post your e-mail address or other personal details.
+- **Windows warning?** The game is unsigned: **More info > Run anyway**.
+- **Playing alone?** Create a room. AI fills every open spot.
+- **Small for now:** one full match at a time, 10 new accounts a day.
+- **What is kept, and who sees it:** `README-en.txt`.
+
+**Contact, or remove your account:** contact me on social where this is announced.
 
 ---
 
-非公式・無料のファンゲームです（Windows 用、日本語・英語）。予告なく終了することがあります。
+非公式の無料ファンゲームです（Windows、日本語・英語）。予告なく終了することがあります。
 
-**インストール:** [Releases](https://github.com/gyozadrift/trigger-on-online/releases) から `TriggerOnOnline.zip` をダウンロードして SHA-256 を確かめ、展開して `TriggerOnOnline.exe` を起動し、「ログイン / 新規登録」を選びます。署名のないゲームのため、Windows が発行元不明の警告を出すことがあります。手順、保存される情報とその期間は README-ja.txt をご覧ください。
+**[ダウンロード](https://github.com/gyozadrift/trigger-on-online/releases)**
 
-**当面は小規模な運営です:** 同時に行える試合は満員の部屋で 1 試合（ほかの部屋は順番待ち）、新規アカウントは 1 日 10 件までです。
+1. `TriggerOnOnline.zip` を新しいフォルダーに展開する
+2. `TriggerOnOnline.exe` を起動する
+3. 「**ログイン / 新規登録**」を選ぶ
 
-**お問い合わせ:** このリポジトリの Issue からお願いします。Issue は公開されるため、メールアドレスなどの個人情報は書かないでください。
+- **Windows の警告が出たら**（署名がないため）：「**詳細情報**」→「**実行**」
+- **1人でも遊べます：** ルームを作成すると、空席は AI が埋めます。
+- **当面は小規模です：** 同時に1試合、新規アカウントは1日10件まで。
+- **保存される情報と、見える人：** `README-ja.txt`
+
+**お問い合わせ・アカウントの削除：** このゲームを告知した SNS アカウントまでご連絡ください。
