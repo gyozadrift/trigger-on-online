@@ -8,12 +8,12 @@ Free, unofficial fan game for Windows, in English and Japanese. It may close at 
 2. Run `TriggerOnOnline.exe`.
 3. Choose **Sign In / Create Account**.
 
-- **Windows warning?** The game is unsigned: **More info > Run anyway**.
+- **Windows warning?** The game is unsigned: **More info > Run anyway**. To check the download first: [SOURCE.md](SOURCE.md).
 - **Playing alone?** Create a room. AI fills every open spot.
-- **Small for now:** one full match at a time, 10 new accounts a day.
+- **Small for now:** up to 3 matches at once, 40 new accounts a day.
 - **What is kept, and who sees it:** `README-en.txt`.
 
-**Contact, or remove your account:** contact me on social where this is announced.
+**Contact, or remove your account:** best by creating a thread in `#contact-owner` on [Discord](https://discord.gg/hV3sZBeQpa). My other social accounts work too.
 
 ---
 
@@ -25,9 +25,19 @@ Free, unofficial fan game for Windows, in English and Japanese. It may close at 
 2. `TriggerOnOnline.exe` を起動する
 3. 「**ログイン / 新規登録**」を選ぶ
 
-- **Windows の警告が出たら**（署名がないため）：「**詳細情報**」→「**実行**」
+- **Windows の警告が出たら**（署名がないため）：「**詳細情報**」→「**実行**」。先に確認したい方は [SOURCE.md](SOURCE.md)（英語）へ
 - **1人でも遊べます：** ルームを作成すると、空席は AI が埋めます。
-- **当面は小規模です：** 同時に1試合、新規アカウントは1日10件まで。
+- **当面は小規模です：** 同時に3試合まで、新規アカウントは1日40件まで。
 - **保存される情報と、見える人：** `README-ja.txt`
 
-**お問い合わせ・アカウントの削除：** このゲームを告知した SNS アカウントまでご連絡ください。
+**お問い合わせ・アカウントの削除：** [Discord](https://discord.gg/hV3sZBeQpa) の `#contact-owner` でのスレッド作成がおすすめです。ほかの SNS アカウントでも受け付けています。
+
+---
+
+## Source / ソースコード
+
+The code of the Windows client is here under the GNU GPLv3. The art, animation, music, sounds and the server are not. See [SOURCE.md](SOURCE.md).
+
+Windows クライアントのコードを GNU GPLv3 で公開しています。アート、アニメーション、音楽、効果音、サーバーは含まれません。詳細は [SOURCE.md](SOURCE.md)（英語）をご覧ください。
+
+World Trigger is an original work by Daisuke Ashihara. This game is not affiliated with or endorsed by its rights holders.

@@ -1,0 +1,17 @@
+diff --git a/servers/audio/audio_server.cpp b/servers/audio/audio_server.cpp
+--- a/servers/audio/audio_server.cpp
++++ b/servers/audio/audio_server.cpp
+@@ -1655,6 +1655,13 @@ void AudioServer::finish() {
+ 		AudioDriverManager::get_driver(i)->finish();
+ 	}
+ 
++	// A stopped driver cannot mix the last fade or retire an active playback.
++	// Release it through the usual deletion path while the server still exists.
++	for (AudioStreamPlaybackListNode *playback : playback_list) {
++		_delete_stream_playback_list_node(playback);
++	}
++	playback_list.maybe_cleanup();
++
+ 	for (int i = 0; i < buses.size(); i++) {
+ 		memdelete(buses[i]);
+ 	}

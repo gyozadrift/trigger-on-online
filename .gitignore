@@ -1,0 +1,10 @@
+.godot/
+__pycache__/
+/build/
+/local/
+*.pck
+*.pem
+*.key
+.env
+.env.*
+service.json

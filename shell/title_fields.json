@@ -1,0 +1,63 @@
+{
+  "size_bytes": 341980072,
+  "sha256": "3a97c47799a18a77506f9cdc575cb2b055f601c89392f816af668f8106722e9e",
+  "members": 3172,
+  "fields": {
+    "Cityscape A": {
+      "offset": 112,
+      "size_bytes": 49181508,
+      "sha256": "71d89d2a10324155242c0d9d351d63e6766363d697795bd565aebea301377657",
+      "members": 509
+    },
+    "Cityscape B": {
+      "offset": 49181632,
+      "size_bytes": 47534364,
+      "sha256": "5fe582314d51e5e76d548e081f38cff6e22a4a46f6b4f513a03c027a36e84ed4",
+      "members": 595
+    },
+    "Cityscape C": {
+      "offset": 96716000,
+      "size_bytes": 49524484,
+      "sha256": "ae54d66791be53f4c2aae46acd3bc6f333c3ae3f353b1e4f2047fa0e3dbfba1a",
+      "members": 453
+    },
+    "Cityscape D": {
+      "offset": 146240496,
+      "size_bytes": 41159788,
+      "sha256": "bb5e5a8550ef7d2c58a100250573996f9860a6c6c3c18068fc3da90627aee58f",
+      "members": 363
+    },
+    "Exhibition Hall": {
+      "offset": 187400288,
+      "size_bytes": 35471764,
+      "sha256": "193acdcef520af15b155d42ba9182faeb0ff747d8aa9d89cf15a20db27c86e23",
+      "members": 305
+    },
+    "Forest": {
+      "offset": 222872064,
+      "size_bytes": 45577228,
+      "sha256": "8e514ec392d8872eafca215d03c8869d213558ad608e76ccc4f808219815f7e1",
+      "members": 95
+    },
+    "Industrial Area": {
+      "offset": 268449296,
+      "size_bytes": 32457788,
+      "sha256": "6596224fc022c90226fc295f2bf7bc4d79fbbb7d8ce0383fd43ced36004dcc65",
+      "members": 359
+    },
+    "Riverbank A": {
+      "offset": 300907088,
+      "size_bytes": 41072516,
+      "sha256": "8b099920f934a19c8bb6aab74b1c671247594e517f9edb94dc023f6f79a10ee8",
+      "members": 493
+    }
+  },
+  "opening_textures": {
+    "standard": "82c7f9f8b01a8dcbcf7437c0d576e4dd3409671ed9077d98ad1c813f41739afc",
+    "large": "464096dfa9f96c9b9c4d999145c82a3c9ed39edc0781f9502412956531fe60f0"
+  },
+  "opening_rgb": {
+    "standard": "d7dcfd499e8f54f01f90608717dbbdd40606a13c5ca4b5e833d53a5a75d5b2e4",
+    "large": "b263a9dfe21d724cd74fcad672aff35743c26769b6c184009e649b7dc84336ca"
+  }
+}

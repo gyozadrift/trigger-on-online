@@ -1,0 +1,17 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://dbptmnvb2nwjm"
+path="res://.godot/imported/disband.svg-9d8a2cc251a97660ea83c561900d8f86.ctex"
+
+[deps]
+
+source_file="res://shell/disband.svg"
+dest_files=["res://.godot/imported/disband.svg-9d8a2cc251a97660ea83c561900d8f86.ctex"]
+
+[params]
+
+compress/mode=0
+mipmaps/generate=false
+svg/scale=1.0

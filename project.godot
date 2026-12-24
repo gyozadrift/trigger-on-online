@@ -1,0 +1,22 @@
+config_version=5
+
+[application]
+config/name="Trigger On Online"
+config/version="0.1.0"
+run/main_scene="res://shell/entry.tscn"
+run/flush_stdout_on_print=true
+config/windows_native_icon="res://client/startup/game_icon.ico"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.02745,0.04706,0.08235,1)
+boot_splash/image="res://client/startup/startup_first.png"
+
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.055,0.087,0.11,1)

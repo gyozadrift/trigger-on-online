@@ -1,0 +1,28 @@
+{
+  "protocol": "trigger-on-rank/9",
+  "version": 9,
+  "content": "0.65.53",
+  "fields": {
+    "cityscape-a": "2d7ad3c10c506d4a69a6786f96042be1a6ccc0c37adb1e9bfcb7312ddf397b71",
+    "cityscape-b": "99aa5c4c999b916ebad0380405babf4c16fd85391cbd5fa2e78f3b7b5f8ce9ff",
+    "cityscape-c": "935ba2a920e2c16bec12f57a4fcb75f4eccfa34fe11b15539d29f3f4188b34e0",
+    "cityscape-d": "c9d2a0c06189ac5bab7b976d83cb1bee2f7ec0dfd270b0a8f86a0b342a9ef00f",
+    "riverbank-a": "6f242d3ead1284611a844750701ef1c67f97a118678f40cbf42de25e69191b75",
+    "industrial-area": "fcfabe688600da7540987b095943679e35e1dc1597f9d9abb0eb4af0f2eb64dd",
+    "forest": "607b295a46b2f63a2d64550701d5f47444636b801b1869c0bd536ae04ee16361",
+    "exhibition-hall": "5a85a1ba77628d726300641d4818d967d95c07022f59c282e7befacd923d6704"
+  },
+  "stream": 0,
+  "wire": "newline-delimited JSON",
+  "client": [
+    "hello",
+    "admit"
+  ],
+  "worker": [
+    "challenge",
+    "seated",
+    "paired",
+    "error"
+  ],
+  "terms": "ordinary-v1"
+}

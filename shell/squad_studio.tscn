@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://client/group_studio_worker.gd" id="1"]
+
+[node name="SquadStudio" type="Node" unique_id=1395713926]
+script = ExtResource("1")

@@ -1,0 +1,9 @@
+{
+  "compiler": ["https://github.com/mstorsjo/llvm-mingw/releases/download/20260616/llvm-mingw-20260616-ucrt-x86_64.zip", "b9b68a4d276e16fa25802aaba458e4638f64b3884c290aaccdc2d87083b6ca35"],
+  "scons": ["https://files.pythonhosted.org/packages/ce/bf/931fb9fbb87234c32b8b1b1c15fba23472a10777c12043336675633809a7/scons-4.10.1-py3-none-any.whl", "bd9d1c52f908d874eba92a8c0c0a8dcf2ed9f3b88ab956d0fce1da479c4e7126"],
+  "angle": ["https://github.com/godotengine/godot-angle-static/releases/download/chromium/7219/godot-angle-static-x86_64-llvm-release.zip", "786233bccfcde4a0167dac19d883613451ed1e8d9473fd857999d2f7e24d3e6d"],
+  "mesa": ["https://github.com/godotengine/godot-nir-static/releases/download/25.3.1-3/godot-nir-static-x86_64-llvm-release.zip", "2029b6a5f21572473f9e545e089d8949bedc6c806a41f9e4a38f34496ddab110"],
+  "accesskit": ["https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.22.3/accesskit-c-0.22.3.zip", "41b30b1382d03b225b6f7e8721269a32557a68065804f3797bdffc34a3273498"],
+  "winrt": ["https://github.com/godotengine/winrt-mingw/releases/download/72/winrt-headers.zip", "9310868d0a82d11b7ae1943c4f35c202c6c9a692ee2deec4bde241fbe2639961"],
+  "agility": ["https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.618.5/microsoft.direct3d.d3d12.1.618.5.nupkg", "ae4cbb1345b6ed36beea7e96dfdb978bbd01a984af9b21e2bc6d9dbd27f6576f061d5189d83952408b634cbc6f908bb37a64600bf8a34818acc685a8070c083f"]
+}
