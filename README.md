@@ -10,7 +10,7 @@ Free, unofficial fan game for Windows, in English and Japanese. It may close at 
 
 - **Windows warning?** The game is unsigned: **More info > Run anyway**. To check the download first: [SOURCE.md](SOURCE.md).
 - **Playing alone?** Create a room. AI fills every open spot.
-- **Small for now:** up to 3 matches at once, 40 new accounts a day.
+- **Small server:** matches and new accounts are limited, so you may have to wait.
 - **Made with AI help:** the music and sound effects are AI-generated, and AI tools were used for the code.
 - **What is kept, and who sees it:** `README-en.txt`.
 
@@ -28,7 +28,7 @@ Free, unofficial fan game for Windows, in English and Japanese. It may close at 
 
 - **Windows の警告が出たら**（署名がないため）：「**詳細情報**」→「**実行**」。先に確認したい方は [SOURCE.md](SOURCE.md)（英語）へ
 - **1人でも遊べます：** ルームを作成すると、空席は AI が埋めます。
-- **当面は小規模です：** 同時に3試合まで、新規アカウントは1日40件まで。
+- **サーバーは小規模です：** 試合数と新規アカウント数に上限があり、お待ちいただくことがあります。
 - **AI の利用：** 音楽と効果音は AI で生成し、コードの作成にも AI ツールを使用しています。
 - **保存される情報と、見える人：** `README-ja.txt`
 
