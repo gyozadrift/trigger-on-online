@@ -60,6 +60,14 @@ python tools/verify_release.py "path/to/Trigger On Online" "path/to/Godot_v4.7.2
 
 Every line says CHECKED or NOT CHECKED. Without `parts` it still checks every script, every separate shader file and the sign-in helper's own code.
 
+**The sign-in helper, built again by GitHub.** From version 0.1.1, GitHub also builds `account/` from this source and the public packages it names, and signs the SHA-256 of each file. The files you download were built on our PC. If this command succeeds, yours is byte for byte the one GitHub built from the commit you have here. It needs [GitHub's command line](https://cli.github.com) and a free GitHub account (`gh auth login`):
+
+```powershell
+gh attestation verify "path/to/Trigger On Online/account/TriggerOnAccount.exe" --repo gyozadrift/trigger-on-online --signer-workflow gyozadrift/trigger-on-online/.github/workflows/helper.yml --source-digest (git rev-parse HEAD)
+```
+
+It checks only the file you name, so run it for each file in `account/` that you want to know about. `account/_internal/service.json` is not built there: it holds the address and public certificates of the game's server.
+
 **What the check cannot tell you:**
 
 - It does not compare shaders saved inside scenes, the project's settings, the prepared shaders for graphics cards, or art, sound and data. It does search all of the game's packs for scripts hidden in them.
