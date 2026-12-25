@@ -186,9 +186,10 @@ func _preview_squad() -> Dictionary:
 
 
 func _update_preview() -> void:
-	# The frame and its caption already exist; update only its photograph.
+	# The frame and its caption already exist; update only its photograph and the emblem's color.
 	if is_instance_valid(d.photo):
 		d.photo.display(_preview_squad())
+		d._show_badge(_preview_squad())
 
 
 func _wearer_id() -> String:

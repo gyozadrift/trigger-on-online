@@ -7,6 +7,7 @@ const Consent := preload("res://shell/squad_consent.gd")
 const Policy := preload("res://shell/request_policy.gd")
 const Photograph := preload("res://shell/squad_photo.gd")
 const Emblem := preload("res://shell/emblem.gd")
+const Catalog := preload("res://shell/wardrobe_options.gd")
 
 var session
 var ui
@@ -283,13 +284,17 @@ func preview(squad: Dictionary) -> void:
 	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui._place(badge,Rect2(1149,149 if in_branch else 142,56,51))
+	ui._place(badge,Rect2(1165,148,40,55) if in_branch else Rect2(1149,125,56,77))
 	_show_badge(squad)
 
 func _show_badge(squad: Dictionary) -> void:
 	var drawn: Texture2D = photo.emblems.texture(squad.get("emblem"))
-	badge.texture = drawn if drawn else Emblem.standard
+	badge.texture = Emblem.crest(Marshalls.base64_to_raw(drawn.get_meta(&"text")) if drawn else Emblem.standard,color(squad))
 
-func _emblem_arrived(sha: String,texture: Texture2D) -> void:
-	if is_instance_valid(badge) and photo.shown.get("emblem") == sha: badge.texture = texture
+# Its uniform's color, which its emblem carries on every page.
+func color(squad: Dictionary) -> Color:
+	return Color(Catalog.DYES[int(squad.get("uniform",{}).get("dye",0))])
+
+func _emblem_arrived(sha: String,_texture: Texture2D) -> void:
+	if is_instance_valid(badge) and photo.shown.get("emblem") == sha: _show_badge(photo.shown)
 

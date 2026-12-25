@@ -37,11 +37,11 @@ func _controlled(squad: Dictionary, cards: Dictionary) -> Dictionary:
 
 func _issue(squad: Dictionary, seat: Dictionary) -> String:
 	if squad.is_empty():
-		return tr("Create a squad in Branch, then assign a field agent.")
+		return tr("Create a squad in Agents & Squads, then assign a field agent.")
 	if not squad.members.any(func(member: Dictionary): return member.role == "field"):
-		return tr("Assign at least one field agent in Branch.")
+		return tr("Assign at least one field agent in Agents & Squads.")
 	if seat.is_empty():
-		return tr("Choose Play as in Branch.")
+		return tr("Choose Play as in Agents & Squads.")
 	return ""
 
 # Frozen rank_entry.gd _draw: the agents the sheet lists in Branch order, and whether its
@@ -319,7 +319,7 @@ func draw(focus: String = "") -> void:
 	var manage: Button
 	# Frozen rank_entry.gd:109-110: only where the squad cannot deploy.
 	if not issue.is_empty():
-		manage = ui._button(tr("Manage Branch"),Rect2(305,604,207,43),flow.manage_squads)
+		manage = ui._button(tr("Agents & Squads"),Rect2(305,604,207,43),flow.manage_squads)
 		manage.name = "RankManage"
 	# Online: the room comes next, so a squad goes to the rooms where frozen deploys.
 	var next: String = flow.menu.t("Browse rooms","ルーム一覧") if picking else tr("Deploy")

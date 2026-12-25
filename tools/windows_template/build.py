@@ -17,7 +17,7 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 BUILD = HERE.parents[1] / "build" / "win-template"
 REVISION = "ed1daf0bf001b61586d9930840f2f1394092c079"
-PATCHES = (HERE / "skip-unused-shader.patch", HERE / "finish-playbacks.patch")
+PATCHES = (HERE / "skip-unused-shader.patch", HERE / "finish-playbacks.patch", HERE / "libpng-1.6.59.patch")
 
 
 def unpack(name, url, expected, work):

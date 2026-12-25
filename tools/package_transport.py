@@ -45,6 +45,16 @@ def copy_notices(environment, target):
                 encoding="ascii", newline="\n")
 
 
+def stage_sources(target):
+    """The helper's own files with Unix line ends and without the public copy's licence line, which moves every line
+    of code by one. So a build from the public source gives the very same bytes."""
+    target.mkdir()
+    for path in (*sorted(SOURCE.glob("*.py")), SOURCE / "rank-admission-v9.json", PROJECT / "client/studio/group_studio_pin.gd"):
+        data = path.read_bytes().replace(b"\r\n", b"\n")
+        first, _, rest = data.partition(b"\n")
+        (target / path.name).write_bytes(rest if b"LICENSE-SCOPE.md" in first else data)
+
+
 def main(binding, wheels, build):
     if sys.platform != "win32" or sys.version_info[:2] not in ((3, 12), (3, 13), (3, 14)):
         raise SystemExit("Build the Windows x64 development transport with CPython 3.12–3.14.")
@@ -88,8 +98,10 @@ def package_helper(python, env, binding, build):
         common = [python, "-s", "-P", "-m", "PyInstaller", "--onedir", "--console", "--noupx",
                   "--name", name, "--log-level", "WARN", "--distpath", stage / "dist",
                   "--workpath", stage / "work", "--specpath", stage]
-        arguments = ["--add-data", str(SOURCE / "rank-admission-v9.json") + ":.",
-                     "--add-data", str(PROJECT / "client/studio/group_studio_pin.gd") + ":.", SOURCE / ("bound_helper.py" if binding else "account_helper.py")]
+        source = stage / "source"
+        stage_sources(source)
+        arguments = ["--add-data", str(source / "rank-admission-v9.json") + ":.",
+                     "--add-data", str(source / "group_studio_pin.gd") + ":.", source / ("bound_helper.py" if binding else "account_helper.py")]
         subprocess.run([*common, *arguments], env=env, cwd=stage, check=True)
         package = stage / "dist" / name
         if binding:

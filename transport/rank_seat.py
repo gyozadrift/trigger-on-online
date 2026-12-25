@@ -710,7 +710,7 @@ class RankProtocol(QuicConnectionProtocol):
         if isinstance(event, HandshakeCompleted):
             self.handshake = event
         if isinstance(event, ConnectionTerminated):
-            self.finish({0x109:'invalid_ticket', 0x10a:'recorder_unavailable'}.get(event.error_code, 'unavailable'))
+            self.finish({0x109:'invalid_ticket', 0x10a:'recorder_unavailable', 0x10b:'stopped'}.get(event.error_code, 'unavailable'))
         elif isinstance(event, (DatagramFrameReceived, StreamReset, StopSendingReceived, StreamDataReceived)):
             if self.failure:
                 return

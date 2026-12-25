@@ -6,7 +6,7 @@
 
 ## Godot Engine
 
-`tools/windows_template/*.patch` change and quote Godot Engine's source, which is under this licence:
+`tools/windows_template/*.patch` change and quote Godot Engine's source, which is under this licence. `libpng-1.6.59.patch` there quotes libpng, which is under [its own licence](https://github.com/pnggroup/libpng/blob/v1.6.59/LICENSE):
 
 ```text
 Godot Engine 4.7.2-stable (triggeron)

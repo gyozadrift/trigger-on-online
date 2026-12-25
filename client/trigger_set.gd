@@ -821,6 +821,13 @@ func _open_scope_preview(side: int, index: int) -> void:
 	preview.japanese = japanese
 	preview.name = "ScopePreview"
 	_place(preview,Rect2(132,212,720,405))
+	if not preview.drawn_before:
+		var cover := _rect(132,212,720,405,NAVY)
+		var notice := _text("Preparing test range",132,212,720,405,20,MUTED,"body",HORIZONTAL_ALIGNMENT_CENTER)
+		cover.name = "ScopeCover"
+		preview.range_drawn.connect(func():
+			cover.hide()
+			notice.hide())
 	_text(word(rifle),882,211,266,46,33,INK,"display")
 	_text("Default zoom" if levels.size()>1 else "Fixed zoom",882,277,266,30,18,MUTED)
 	var slider := HSlider.new()
