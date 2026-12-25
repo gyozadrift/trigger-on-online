@@ -4,6 +4,8 @@ extends SubViewportContainer
 const Optics = preload("res://client/fitting_optics.gd")
 const Reticle = preload("res://client/fitting_reticle.gd")
 
+signal range_drawn
+
 var viewport := SubViewport.new()
 var camera := Camera3D.new()
 var reticle := Reticle.new()
@@ -22,6 +24,8 @@ const EMBEDDED_LANE := "res://client/studio/scope_lane.bin"
 const RANGE_SIZE := 9215512
 const RANGE_HASH := "0b4ec3d154a6859b83d4c16b3734c5cf517d005fb02cb6448bba94a594595f53"
 static var verified_scene: PackedScene
+# Its shaders stay compiled with the scene above, until the game closes.
+static var drawn_before := false
 
 static func approved_lane(path: String) -> PackedScene:
 	var file := FileAccess.open(path,FileAccess.READ)
@@ -64,7 +68,22 @@ func _ready() -> void:
 	reticle.japanese = japanese
 	reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	viewport.size_changed.connect(_picture)
+	if not drawn_before: _draw_in_steps()
 	_picture()
+
+# A first start compiles a shader for most kinds of surface, up to a second each, and the
+# window answers only between frames: so one part a frame.
+func _draw_in_steps() -> void:
+	var parts := lane.find_children("*","GeometryInstance3D",true,false)
+	for part: GeometryInstance3D in parts: part.hide()
+	for part: GeometryInstance3D in parts:
+		await get_tree().process_frame
+		if not is_inside_tree(): return # Back was pressed.
+		part.show()
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await get_tree().process_frame
+	drawn_before = true
+	range_drawn.emit()
 
 func configure(rifle: String, stats: Dictionary, arm: int, zoom: int, distance: float) -> void:
 	rifle_name = rifle

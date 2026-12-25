@@ -51,10 +51,10 @@ HELPER = ("bound_helper", "player_binding", "player_oauth", "rank_seat", "squad_
 
 STARTS = {"bound_helper", "pyiboot01_bootstrap", "pyi_rth_inspect", "pyi_rth_pkgutil", "pyi_rth_multiprocessing",
           "pyi_rth_cryptography_openssl"}               # What the helper runs at its start: ours and PyInstaller's.
-# The Python runtime: github.com/astral-sh/python-build-standalone, release 20260804,
-# cpython-3.14.6+20260804-x86_64-pc-windows-msvc-install_only_stripped.tar.gz. Its hash stands in that release's SHA256SUMS.
-RUNTIME = "ada613a2af32c04cf7c54726243c56d76f0e59f5f61d2f28371d3b9d8efad566"
-ENGINE = "0d5c0d98588f2eb212640a6ea4b9bbe7695a0ec6be21a344d1214a1c17c70fc0"     # The engine the game is exported with.
+# The Python runtime: github.com/astral-sh/python-build-standalone, release 20261215,
+# cpython-3.14.11+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz. Its hash stands in that release's SHA256SUMS.
+RUNTIME = "2f672c11688b2da2978d8cdad544ae6b8260e015a913f0890b57855da0d7a69d"
+ENGINE = "43c66b507c637a54ebaf0e6356cbf8b37af1fc50a2e275c3ccb5781d8eabc055"     # The engine the game is exported with.
 BOOTLOADER = "PyInstaller/bootloader/Windows-64bit-intel/run.exe"
 PACKAGES = {"OpenSSL", "aioquic", "attr", "certifi", "cryptography", "service_identity"}
 

@@ -15,6 +15,7 @@ var recordings
 var transfer := preload("res://shell/rank_transfer.gd").new()
 var transfer_fixture := ""
 var transfer_status := ""
+var stopped := false # The page that says the operator ended the match stays while the service goes away.
 var admission_request := {}
 var grant_kind := ""
 var grant_action := ""
@@ -124,6 +125,7 @@ func _init(connection) -> void:
 
 func reset() -> void:
 	active = false
+	stopped = false
 	watch.clear()
 	recordings.clear()
 	if session.busy and session.operation.begins_with("rank_"): session.cancel_request()
@@ -171,7 +173,7 @@ func in_play() -> bool:
 	return _is_ours() and transfer.bound_account == rank_account and transfer.owner_id == rank_owner and transfer.in_play()
 
 func _rank_account_changed(state: String, id: String, _name: String) -> void:
-	if in_play(): return
+	if in_play() or stopped: return
 	if state != "ready" or id != rank_owner: reset()
 
 func open_season(game: Dictionary, season_id: String) -> void:
@@ -396,6 +398,7 @@ func play_as(recruit_id: String) -> void:
 
 func back_entry() -> void:
 	if busy: return
+	stopped = false
 	if not _owns_session():
 		# A match kept without the service is left for the title: the room pages need the service.
 		session.leave(true)
@@ -435,6 +438,7 @@ func _clear_playback() -> void:
 	seek_action = Callable()
 
 func back() -> void:
+	if menu.remove_close(): return
 	if ui.page == "agents":
 		agents.back()
 		return
@@ -555,6 +559,9 @@ func set_ready(ready: bool, revision: int, terms: String) -> void:
 func invite(account_id: String) -> void:
 	_act("invite", {"account_id":account_id})
 
+func remove_player(player: String) -> void:
+	_act("remove", {"player":player})
+
 func stop_observing() -> void:
 	if room.get("my_role") == "observer": _act("leave", {})
 
@@ -627,6 +634,9 @@ func _transfer_state(state: String) -> void:
 	if transfer_fixture.is_empty():
 		_stop_transfer()
 		return
+	if state == "stopped":
+		_match_stopped()
+		return
 	if not _owns_session() and not in_play():
 		# A match kept without the service lost its own connection too: its result and its rejoin need the service.
 		_stop_transfer()
@@ -646,11 +656,7 @@ func _transfer_state(state: String) -> void:
 	if is_instance_valid(field) and result_fixture.is_empty() and transfer.phase == "idle":
 		# The seat lost its connection. The match may have ended meanwhile:
 		# show its sealed result if there is one, otherwise offer the rejoin route.
-		if not field.active:
-			# A results page replaces the transfer panel. Detach the unfinished
-			# field now so its suspended warm-up cannot draw over that page.
-			ui.stage.remove_child(field)
-			_drop_field()
+		_drop_unfinished()
 		result_fixture = transfer_fixture
 		lost_check = true
 		result_tries = 0
@@ -658,6 +664,13 @@ func _transfer_state(state: String) -> void:
 		return
 	if active and ui.page == "room_detail": menu.draw_room()
 	elif active and practice and ui.page == "practice_wait": _practice_step()
+
+func _drop_unfinished() -> void:
+	if not field.active:
+		# A results page replaces the transfer panel. Detach the unfinished
+		# field now so its suspended warm-up cannot draw over that page.
+		ui.stage.remove_child(field)
+		_drop_field()
 
 func _field_names(map_id: String) -> Array:
 	# "riverbank-a.rainstorm.night" as the menus name it: field, weather, time.
@@ -928,11 +941,22 @@ func _result_reply(result: int, code: int, reply: Variant) -> void:
 		return
 	# No standings are invented on the client: either the recording is an
 	# audited void, or its seal has not arrived within a minute.
+	_without_result("Result unavailable","The recording could not be sealed. No result was awarded." if void_recording else "The result has not been sealed yet.")
+
+func _without_result(title: String, why: String) -> void:
 	if is_instance_valid(field): field.hush()
 	ui._begin("results")
-	ui._sheet("Result unavailable")
-	ui._text("The recording could not be sealed. No result was awarded." if void_recording else "The result has not been sealed yet.",132,309,1016,78,22,ui.INK,"body",HORIZONTAL_ALIGNMENT_CENTER,true)
+	ui._sheet(title)
+	ui._text(why,132,309,1016,78,22,ui.INK,"body",HORIZONTAL_ALIGNMENT_CENTER,true)
 	ui._button("Return to menu",RETURN_TO_MENU,exit_title).grab_focus()
+
+# The operator ended the match for an urgent fix, and the service closes right after: there is no result to ask it for.
+func _match_stopped() -> void:
+	stopped = true
+	poll.stop()
+	if is_instance_valid(field): _drop_unfinished()
+	_stop_transfer()
+	_without_result(menu.t("Match stopped","試合中止"),menu.t("The match was stopped for an urgent fix. No result was awarded.","緊急の修正のため、試合を中止しました。試合結果は付与されません。"))
 
 # Frozen ui.gd::show_results from the sealed result.
 func _show_result() -> void:
@@ -1175,6 +1199,7 @@ func _detail(updated: Dictionary) -> void:
 		"line_expired": message = menu.t("Your place in line expired", "待機の期限が切れました")
 		"line_absent": message = menu.t("A player lost connection while waiting", "待機中に接続が切れた参加者がいます")
 		"line_left": message = menu.t("The room left the line. Ready again to rejoin it", "待機列から外れました。もう一度準備すると待機列に戻ります")
+	if room.get("start_day_cap", false): message = menu.t("Matches are paused until 00:00 UTC", "UTC 0時まで試合を休止しています")
 	if practice: _practice_step()
 	else:
 		menu.draw_room()
@@ -1305,6 +1330,7 @@ func completed(action: String, result: int, code: int, reply: Variant) -> void:
 			var reason: String = menu.t("Room service unavailable.", "ルームに接続できません。")
 			if reply is Dictionary and code >= 400 and code < 500: reason = str(reply.get("detail",reason))
 			if reply is Dictionary and reply.get("error") == "room_waiting": reason = menu.t("This room is waiting for a match slot.", "このルームは試合枠の空きを待っています。")
+			if reply is Dictionary and reply.get("error") == "removed_from_room": reason = menu.removed_text()
 			if practice: ui._text(reason,132,245,1016,72,22,ui.INK)
 			else: ui._text(reason,200,285,880,122,22,ui.INK,"body",HORIZONTAL_ALIGNMENT_CENTER,true)
 			ui._button("Back",Rect2(132,604,150,43),_retry_back)
@@ -1380,6 +1406,7 @@ func completed(action: String, result: int, code: int, reply: Variant) -> void:
 		else:
 			if transfer_status == "recorder_unavailable":
 				message = menu.transfer_labels().recorder_unavailable
+			if room.get("id") in reply.get("removed", []): message = menu.removed_text()
 			_stop_transfer()
 			room = {}
 			poll.wait_time = 1.0

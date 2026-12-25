@@ -22,7 +22,7 @@ const REPLY_LIMIT := 512
 # The match has its own connection, the helper's, so it outlives the account service: these account states keep it, and
 # the account asks again meanwhile. Any other (a sign-out, a refused sign-in) ends it. An update waits until after it.
 const KEPT := ["ready", "connecting", "renewing", "unavailable", "full", "maintenance", "update_required"]
-const FAILURES := ["udp_unavailable", "invalid_ticket", "recorder_unavailable", "content_mismatch", "unavailable"]
+const FAILURES := ["udp_unavailable", "invalid_ticket", "recorder_unavailable", "content_mismatch", "unavailable", "stopped"]
 
 var launcher := Thread.new()
 var pid := -1

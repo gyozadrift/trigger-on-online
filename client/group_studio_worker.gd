@@ -123,7 +123,7 @@ func _photograph(request: Dictionary) -> Dictionary:
 			"operator":request.operator,"uniform":studio.Appearance.uniform_from(request.uniform)})
 	for actor: Dictionary in studio.actors: Fit.wear(actor.model)
 	if request.has("emblem"):
-		var drawing := Emblem.texture(Marshalls.base64_to_raw(request.emblem))
+		var drawing := Emblem.crest(Marshalls.base64_to_raw(request.emblem),Emblem.CLOTH)
 		if not drawing: return {"error":"invalid_request"}
 		for actor: Dictionary in studio.actors:
 			Jacket.prepare(actor.model.kit)

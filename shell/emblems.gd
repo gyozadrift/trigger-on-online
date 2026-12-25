@@ -85,8 +85,8 @@ static func _drawn(sha: String, text: Variant) -> Texture2D:
 	digest.start(HashingContext.HASH_SHA256)
 	digest.update(data)
 	if digest.finish().hex_encode() != sha: return null
-	var texture := Emblem.texture(data)
+	var texture := Emblem.crest(data,Emblem.CLOTH)
 	if texture == null: return null
-	# The squad photo is taken by another program, which is sent the drawing itself.
+	# The squad photo is taken by another program, which is sent the drawing itself. A page draws it in the squad's color.
 	texture.set_meta(&"text",text)
 	return texture

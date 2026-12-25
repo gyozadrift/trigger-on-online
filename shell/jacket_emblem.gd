@@ -8,15 +8,16 @@ const BARS := "base = mix(base,braid.rgb,front*badge*slash);"
 const SEAM := "float seam = 1.0-smoothstep(0.002,0.010,edge);"
 const START := "void vertex() {"
 # The grey levels go in as they are stored: under a field's light the four stay evenly apart, where a sRGB curve drew
-# the two dark ones alike. The drawing is black outside its shield, so a filtered sample is already weighted by its
-# cover. The track jacket (cut 7) has a round badge of its own, and the emblem sits in it.
+# the two dark ones alike. The emblem is black outside its shield, so a filtered sample is already weighted by its
+# cover. What it has of emblem.gd's CLOTH, red without blue, is the jacket's own dye. The track jacket (cut 7) has a
+# round badge of its own, and the emblem covers it.
 const SEWN := """if (piece==1 && emblem_sewn) {
-		vec2 at = team==7 && !border_uniform ? vec2(0.078,1.289) : vec2(0.083,1.262);
-		vec2 cell = (at-p.xy)/vec2(0.040,0.03625)+0.5;
+		vec2 at = team==7 && !border_uniform ? vec2(0.078,1.289) : vec2(0.083,1.257);
+		vec2 cell = (at-p.xy)/vec2(0.0456,0.0625)+0.5;
 		vec4 drawn = texture(emblem,cell);
 		vec2 reach = abs(cell-0.5);
 		float cover = drawn.a*step(max(reach.x,reach.y),0.5)*(1.0-smoothstep(-0.064,-0.035,p.z));
-		vec3 thread = drawn.rgb/max(drawn.a,0.004)*0.9;
+		vec3 thread = (drawn.bbb*0.9+squad.rgb*(drawn.r-drawn.b))/max(drawn.a,0.004);
 		base = mix(base,thread*(0.43+0.75*pow(value,0.84)),cover);
 	}
 	"""

@@ -115,6 +115,7 @@ const TEXT := {
     "Fixed zoom %d×": "倍率固定 %d倍",
     "Scope settings": "スコープ設定",
     "Scope preview": "スコーププレビュー",
+    "Preparing test range": "試射場を準備中",
     "Default zoom": "初期倍率",
     "Fixed zoom": "固定倍率",
     "Target distance": "標的までの距離",

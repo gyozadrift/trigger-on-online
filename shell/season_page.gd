@@ -480,6 +480,8 @@ func _table() -> void:
 	_label(_t("Squad","部隊"),231,161,262,17,true)
 	_label(_t("Played","試合数"),492,161,105,17,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_label(_t("Points","得点"),607,161,97,17,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	# A season's rows name no drawing and no color, and the place stands beside it: one plain shield for all.
+	var shield := Emblem.crest(Emblem.standard,ui.MUTED,"","")
 	for i in range(table_offset,mini(rows.size(),table_offset+7)):
 		var team: Dictionary = rows[i]
 		var y := 206 + 51*(i-table_offset)
@@ -487,13 +489,12 @@ func _table() -> void:
 		if mine: ui._rect(132,y,587,50,ui.SURFACE)
 		ui._rect(132,y,587,1,ui.LINE)
 		_label(_t("Out","棄権") if team.withdrawn else str(int(team.place)),145,y+8,80,20,mine)
-		# The default for every squad: a season's rows name no drawing.
 		var badge := TextureRect.new()
-		badge.texture = Emblem.standard
+		badge.texture = shield
 		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ui._place(badge,Rect2(231,y+11,31,28))
+		ui._place(badge,Rect2(231,y+4,31,42))
 		_label(_name(team),270,y+8,256,20,mine)
 		_label(str(int(team.played)),534,y+8,63,19).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_label(str(int(team.points)),617,y+8,87,23,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

@@ -337,8 +337,9 @@ func line_text(room: Dictionary, keep_page := false, passed := 0) -> String:
 	if keep_page: text += t(". Keep this page open to hold your place.", "。このページを開いたままお待ちください。")
 	return text
 
-# The agent a player brings, under it the agent's squad and the player's own ID.
-func _member(rows: VBoxContainer, member: Dictionary) -> void:
+# The agent a player brings, under it the agent's squad and the player's own ID. The host's page keeps a column free
+# at the right, for Remove beside each other player.
+func _member(rows: VBoxContainer, member: Dictionary, seat: int, host: bool) -> void:
 	var tail := "_ja" if ui.language == "ja" else "_en"
 	var id := str(member.display_name)
 	var agent := str(member.get("recruit_name"+tail, id))
@@ -355,13 +356,76 @@ func _member(rows: VBoxContainer, member: Dictionary) -> void:
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(bar)
 	var words := "%s" + (t(" (you)", "（自分）") if member.mine else "")
-	_name_cell(row, words, agent, Rect2(22,4,360,32), 19, ui.INK, "display").name = "Agent"
-	if squad != "": _name_cell(row, "%s", squad, Rect2(22,34,504,25), 16, tint).name = "Squad"
-	if agent != id: _name_cell(row, "%s", id, Rect2(22,row.custom_minimum_size.y-29,360,23), 14, ui.MUTED).name = "PlayerID"
+	var aside := 108 if host else 0
+	_name_cell(row, words, agent, Rect2(22,4,360-aside,32), 19, ui.INK, "display").name = "Agent"
+	if squad != "": _name_cell(row, "%s", squad, Rect2(22,34,504-aside,25), 16, tint).name = "Squad"
+	if agent != id: _name_cell(row, "%s", id, Rect2(22,row.custom_minimum_size.y-29,360-aside,23), 14, ui.MUTED).name = "PlayerID"
 	var state := t("Ready","準備完了") if member.ready else t("Not ready","準備中")
-	_cell(row, state, Rect2(388,4,138,32), 16, ui.MINT if member.ready else ui.MUTED, "display").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cell(row, state, Rect2(388-aside,4,138,32), 16, ui.MINT if member.ready else ui.MUTED, "display").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var role := t("Operator", "オペレーター") if member.role == "operator" else t("Field agent", "戦闘員")
-	_cell(row, role, Rect2(388,row.custom_minimum_size.y-31,138,25), 15, ui.MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_cell(row, role, Rect2(388-aside,row.custom_minimum_size.y-31,138,25), 15, ui.MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	if host and not member.mine:
+		# Named by the player, so that the focus stays with them when the list changes.
+		var remove := _button("RoomRemove"+id, t("Remove","外す"), Rect2(430,(row.custom_minimum_size.y-40)/2,96,40), _remove_open.bind(seat))
+		remove.add_theme_font_size_override("font_size", 17)
+		remove.reparent(row, false)
+		remove.accessibility_name = "%s  %s  %s" % [remove.text, agent, id]
+
+# The host confirms a removal over the page, as a report is sent (ui.gd _report_open).
+func _remove_open(seat: int) -> void:
+	if ui.stage.has_node("RemovePanel"): return
+	var member: Dictionary = flow.room.members[seat]
+	var id := str(member.display_name)
+	var agent := str(member.get("recruit_name"+("_ja" if ui.language == "ja" else "_en"), id))
+	var panel: ColorRect = ui._rect(0,0,1280,720,Color("#09131fe8"))
+	panel.name = "RemovePanel"
+	panel.z_index = 1 # Over the maintenance line too (ui.gd show_notice).
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.set_meta("player",id)
+	ui._rect(350,184,580,352,ui.NAVY).reparent(panel,false)
+	_cell(panel, t("Remove player","参加者を外す"), Rect2(382,202,516,44), 28, ui.MINT, "display").name = "Title"
+	_name_cell(panel, "%s", agent, Rect2(382,256,516,34), 22, ui.INK, "display").name = "Agent"
+	if agent != id: _name_cell(panel, "%s", id, Rect2(382,290,516,24), 16, ui.MUTED).name = "PlayerID"
+	_cell(panel, t("Everyone's Ready is withdrawn, and a room in line loses its place. They can return only if you invite them.",
+		"全員の準備完了が取り消され、待機中のルームは順番を失います。この参加者は、招待しない限り戻れません。"),
+		Rect2(382,326,516,110), 19, ui.INK, "body", true).name = "Notice"
+	var cancel := _button("Cancel", t("Cancel","キャンセル"), Rect2(382,454,244,48), remove_close)
+	cancel.disabled = false
+	cancel.reparent(panel,false)
+	var confirm := _button("Confirm", t("Remove","外す"), Rect2(654,454,244,48), _remove_send.bind(id), true)
+	confirm.reparent(panel,false)
+	for pair: Array in [[cancel,confirm],[confirm,cancel]]:
+		var other: NodePath = pair[0].get_path_to(pair[1])
+		for key in ["focus_previous","focus_next","focus_neighbor_top","focus_neighbor_left","focus_neighbor_bottom","focus_neighbor_right"]:
+			pair[0].set(key,other)
+	cancel.grab_focus()
+
+func remove_close() -> bool:
+	var panel := ui.stage.get_node_or_null("RemovePanel") as Control
+	if not panel: return false
+	ui.stage.remove_child(panel)
+	panel.queue_free()
+	var opener := ui.stage.find_child(("RoomRemove"+str(panel.get_meta("player"))).validate_node_name(), true, false) as Control
+	if opener: opener.grab_focus()
+	return true
+
+func _remove_send(player: String) -> void:
+	remove_close()
+	# The player's row goes with the answer: the focus waits on the list.
+	(ui.stage.get_node("RoomScroll") as Control).grab_focus()
+	flow.remove_player(player)
+
+# The page was drawn again under an open question: it is asked again about the same player, wherever they are in the
+# list now, or no longer when they have left.
+func _remove_again(player: String, confirming: bool) -> void:
+	var seat: int = flow.room.get("members",[]).find_custom(func(member: Dictionary) -> bool: return member.display_name == player)
+	if seat >= 0 and ui.stage.find_child(("RoomRemove"+player).validate_node_name(), true, false):
+		_remove_open(seat)
+		if confirming: ui.stage.get_node("RemovePanel/Confirm").grab_focus()
+	else: (ui.stage.get_node("RoomScroll") as Control).grab_focus()
+
+func removed_text() -> String:
+	return t("The host removed you from the room.", "ルームの作成者によって、ルームから外されました。")
 
 # A typed name, cut to its place, with the whole of it in the tooltip.
 func _name_cell(row: Control, words: String, typed: String, box: Rect2, px: int, tint: Color, family := "body") -> Label:
@@ -387,10 +451,14 @@ func _observer(room: Dictionary) -> void:
 	ui._text(t("No career credit.", "戦績には反映されません。"),132,263,556,26,16,ui.MUTED)
 
 func draw_room() -> void:
-	# Another member's Ready draws the page again: an open report stays.
+	# Another member's Ready draws the page again: an open report stays, and so does the question before a removal.
 	var report: Control = ui.report_lift() if ui.page=="room_detail" else null
+	var removal: Control = ui.stage.get_node_or_null("RemovePanel") if ui.page=="room_detail" else null
+	var player := str(removal.get_meta("player")) if removal else ""
+	var confirming: bool = removal and removal.get_node("Confirm").has_focus()
 	_draw_room()
 	if report: ui.report_return(report)
+	if player != "": _remove_again(player,confirming)
 
 func _draw_room() -> void:
 	var room: Dictionary = flow.room
@@ -422,12 +490,13 @@ func _draw_room() -> void:
 	var mine := false
 	var my_ready := false
 	var ready_count := 0
-	for member: Dictionary in room.members:
+	for seat in room.members.size():
+		var member: Dictionary = room.members[seat]
 		if member.mine:
 			mine = true
 			my_ready = member.ready
 		if member.ready: ready_count += 1
-		_member(rows,member)
+		_member(rows,member,seat,host)
 	_ai(rows, room)
 	var targets := []
 	for i in room.members.size():

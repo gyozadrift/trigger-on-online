@@ -192,9 +192,10 @@ func _editor() -> void:
 	mirror.toggled.connect(func(on: bool): _mirror = on)
 	_undo = ui._button("Undo",Rect2(801,293,157,40),_undo_last.bind(_sheet))
 	ui._text("Preview",998,130,206,32,22,ui.INK,"display")
-	_preview = _picture("EmblemPreview",Rect2(998,172,192,174))
-	ui._text("Arrow keys to move. Space to draw.",636,369,566,29,18,ui.MUTED)
-	ui._text("For a line, choose both ends.",636,400,566,29,18,ui.MUTED)
+	_preview = _picture("EmblemPreview",Rect2(998,172,192,263))
+	_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	ui._text("Arrow keys to move. Space to draw.",636,369,350,29,18,ui.MUTED)
+	ui._text("For a line, choose both ends.",636,400,350,29,18,ui.MUTED)
 	ui._button("Import picture",Rect2(636,458,220,42),_pick.bind(_sheet)).disabled = not _captain
 	ui._text("Choose a PNG or JPEG up to 8 MB.",636,509,560,30,17,ui.MUTED)
 	_notice = ui._text("",636,546,565,54,17,ui.INK,"body",HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -208,7 +209,7 @@ func _editor() -> void:
 
 func _update() -> void:
 	_grid.texture = Emblem.texture(_draft.data)
-	_preview.texture = _grid.texture
+	_preview.texture = Emblem.crest(_draft.data,d.color(d.active()))
 	_undo.disabled = _draft.history.is_empty()
 
 

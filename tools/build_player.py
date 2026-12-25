@@ -15,7 +15,7 @@ import tempfile
 PROJECT = Path(__file__).resolve().parents[1]
 VERSION = "4.7.2.stable.official.ed1daf0bf"
 TEMPLATE = Path("Godot/export_templates/4.7.2.stable/windows_release_x86_64.exe")
-TEMPLATE_SHA = "0d5c0d98588f2eb212640a6ea4b9bbe7695a0ec6be21a344d1214a1c17c70fc0"
+TEMPLATE_SHA = "43c66b507c637a54ebaf0e6356cbf8b37af1fc50a2e275c3ccb5781d8eabc055"
 
 
 def run(engine, args, directory, env):

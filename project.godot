@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Trigger On Online"
-config/version="0.1.0"
+config/version="0.1.1"
 run/main_scene="res://shell/entry.tscn"
 run/flush_stdout_on_print=true
 config/windows_native_icon="res://client/startup/game_icon.ico"

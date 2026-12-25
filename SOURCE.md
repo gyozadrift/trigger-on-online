@@ -31,7 +31,7 @@ Not signed: Windows cannot tell you who made these files.
 The check compares the download with this source. It never starts the game. You need Windows, Python 3.14, the official Godot 4.7.2 (both of its programs in one folder) and this repository at the release's tag. Keep the repository in a folder with a short path, such as `C:\too`, because Godot's source has long file names:
 
 ```powershell
-git clone --branch v0.1.0 https://github.com/gyozadrift/trigger-on-online.git C:\too
+git clone --branch v0.1.1 https://github.com/gyozadrift/trigger-on-online.git C:\too
 ```
 
 Run everything below in that folder. First make a new folder `parts` and fill it. You can leave things out: the check then says NOT CHECKED for them.
@@ -42,15 +42,15 @@ Run everything below in that folder. First make a new folder `parts` and fill it
    python -m pip download --require-hashes --only-binary=:all: --no-deps -d parts -r transport/build-requirements.txt
    ```
 
-2. **The Python runtime.** The helper uses the public build by Astral, not the one from python.org. Save [`cpython-3.14.6+20260804-x86_64-pc-windows-msvc-install_only_stripped.tar.gz`](https://github.com/astral-sh/python-build-standalone/releases/tag/20260804) in `parts` without unpacking it. The packages and the runtime are checked together, so without this file the packages count as not checked too.
-3. **The engine**, which you build yourself from Godot's source and the two small patches in `tools/windows_template/`. It needs Git, downloads about 330 MB and Godot's source, and took 6 to 8 minutes on a fast PC. The first line lets this one PowerShell window run a small script, `check_cache.ps1`, which makes sure that no other user of the PC can change the build's files:
+2. **The Python runtime.** The helper uses the public build by Astral, not the one from python.org. Save [`cpython-3.14.11+20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz`](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215) in `parts` without unpacking it. The packages and the runtime are checked together, so without this file the packages count as not checked too.
+3. **The engine**, which you build yourself from Godot's source and the three small patches in `tools/windows_template/`. It needs Git, downloads about 330 MB and Godot's source, and took 6 to 8 minutes on a fast PC. The first line lets this one PowerShell window run a small script, `check_cache.ps1`, which makes sure that no other user of the PC can change the build's files:
 
    ```powershell
    Set-ExecutionPolicy -Scope Process Bypass
    python tools/windows_template/build.py
    ```
 
-   Copy the `.exe` it makes in `build/win-template` to `parts`. Its name is its SHA-256. Three builds on the release PC, the last one by these instructions, all gave `0d5c0d98588f2eb212640a6ea4b9bbe7695a0ec6be21a344d1214a1c17c70fc0`. Nobody has tried it on another PC yet, so a different result there does not by itself mean harm.
+   Copy the `.exe` it makes in `build/win-template` to `parts`. Its name is its SHA-256. Two builds on the release PC, both by these instructions, gave `43c66b507c637a54ebaf0e6356cbf8b37af1fc50a2e275c3ccb5781d8eabc055`. Nobody has tried it on another PC yet, so a different result there does not by itself mean harm.
 
 Then run the check. It makes Godot compile the scripts, which writes a few of Godot's own settings files to your user profile:
 

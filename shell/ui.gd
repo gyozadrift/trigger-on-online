@@ -578,7 +578,7 @@ func update_account(state: String, _id: String, display_name: String) -> void:
 	if branch_session and state != "ready":
 		branch_session.selected_agent = ""
 	# A match in play has its own connection: it ends with the account, not with the service (rank_transfer.gd KEPT).
-	if branch_session and not branch_session.account_id.is_empty() and (state != "ready" or branch_session.account_id != _id) and not branch_session.rooms.in_play():
+	if branch_session and not branch_session.account_id.is_empty() and (state != "ready" or branch_session.account_id != _id) and not branch_session.rooms.in_play() and not branch_session.rooms.stopped:
 		branch_session.leave(true)
 	var branch_button := stage.get_node_or_null("BranchButton") as Button
 	var rank := stage.get_node_or_null("RankWarButton") as Button
