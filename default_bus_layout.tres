@@ -13,6 +13,14 @@ cutoff_hz = 1250.0
 resource_name = "Underwater combat"
 cutoff_hz = 3200.0
 
+[sub_resource type="AudioEffectLowPassFilter" id="LowPass_rear"]
+resource_name = "Behind the eye"
+cutoff_hz = 2600.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="LowPass_wall"]
+resource_name = "Past a wall"
+cutoff_hz = 1000.0
+
 [resource]
 bus/0/effect/0/effect = SubResource("AudioEffectHardLimiter_j3pel")
 bus/0/effect/0/enabled = true
@@ -50,3 +58,27 @@ bus/5/volume_db = -1.5
 bus/5/send = &"Effects"
 bus/5/effect/0/effect = SubResource("LowPass_submerged")
 bus/5/effect/0/enabled = true
+bus/6/name = &"To the rear"
+bus/6/solo = false
+bus/6/mute = false
+bus/6/bypass_fx = false
+bus/6/volume_db = -1.0
+bus/6/send = &"Effects"
+bus/6/effect/0/effect = SubResource("LowPass_rear")
+bus/6/effect/0/enabled = true
+bus/7/name = &"Past a wall"
+bus/7/solo = false
+bus/7/mute = false
+bus/7/bypass_fx = false
+bus/7/volume_db = -2.0
+bus/7/send = &"Effects"
+bus/7/effect/0/effect = SubResource("LowPass_wall")
+bus/7/effect/0/enabled = true
+bus/8/name = &"Past a wall to the rear"
+bus/8/solo = false
+bus/8/mute = false
+bus/8/bypass_fx = false
+bus/8/volume_db = -2.0
+bus/8/send = &"To the rear"
+bus/8/effect/0/effect = SubResource("LowPass_wall")
+bus/8/effect/0/enabled = true

@@ -3,6 +3,7 @@ extends Control
 
 var transfer_chart: Callable
 var field_chart: Callable
+var mole_claw := true # Off in a match on a server from before 0.2.0, which has neither the claw nor the wound cover.
 
 # Presentation extracted from 0.65.53 game/ui.gd. Player and fixture records live on the server.
 signal button_activated
@@ -463,6 +464,7 @@ func rank_sheet(title: String, literal := false, whole := "") -> void:
 
 func show_menu(focus_caption := "Enter Rank War") -> void:
 	_begin("menu")
+	mole_claw = true
 	title_field_selected.emit(selected_map)
 	for i in 3:
 		var stripe := _rect(42+i*9,64,5,24,MINT)
@@ -914,19 +916,22 @@ func _build_control_list() -> void:
 	list.add_theme_constant_override("separation",6)
 	scroll.add_child(list)
 	var sections := {
-		"Movement":[["W A S D","Move or swim."],["Hold X on land","Crouch. Use WASD to move."],["Shift + direction","Dash."],["Space","Jump or vault through a broken window."],["Hold Space","Move into a wall to bound up it."],["Hold X in water","Dive. Release in open water to surface."],["Space at ice edge","Swim toward the rim to climb out."]],
+		"Movement":[["W A S D","Move or swim."],["X on land","Crouch, or stand up again. A dash or a jump also stands you up."],["Shift + direction","Dash."],["Space","Jump or vault through a broken window."],["Hold Space","Move into a wall to bound up it."],["Hold X in water","Dive. Release in open water to surface."],["Space at ice edge","Swim toward the rim to climb out."]],
 		"Camera":[["Mouse / arrows","Look and aim."],["P","Swap shoulders."],["F","Toggle rifle scope."],["Wheel","Adjust the active scope's zoom."],["Z / C","While scoped, select the left / right rifle. Press again to cycle its zoom."],["Ctrl+Z / Ctrl+C","With two rifles scoped, pin or clear the left / right hand's aim point for its next shot."],["Rifle sights","The ring shows where your shot can land. Red means out of range. The brackets show your spread without the scope."],["Twin rifles","Only the selected rifle firing through the center of its scope gains scoped accuracy."]],
-		"Triggers":[["LMB / RMB","Use left / right trigger."],["Ctrl + click","Use that hand's alternate action."],["Q / E","Cycle left / right trigger."],["T / G / B","Switch to another left-hand slot, in slot order. Empty slots keep their key."],["Y / H / N","Switch to another right-hand slot in the same order."],["Z / C","Change left / right trigger mode."]],
+		"Triggers":[["LMB / RMB","Use left / right trigger."],["Ctrl + click","Use that hand's alternate action."],["Mouse 4 / 5","Use the left / right hand's alternate action."],["Q / E","Cycle left / right trigger."],["T / G / B","Switch to another left-hand slot, in slot order. Empty slots keep their key."],["Y / H / N","Switch to another right-hand slot in the same order."],["Z / C","Change left / right trigger mode."]],
 		"Grasshopper":[["Ctrl + click","Place a pad with that hand. Repeat to place more. Each lasts 4 seconds."],["Z / C + Wheel","Hold Z for the left hand or C for the right. Scroll up to turn its latest pad clockwise, down to turn it back."]],
 		"Shield":[["Hold LMB / RMB","Raise that hand's Shield. Release Fixed Shield to move or attack."],["Ctrl+Z / Ctrl+C","Switch the left / right normal Shield between panel and sphere. The sphere covers every direction while moving and breaks most easily."],["Ctrl + click","Widen a panel or aim at a teammate to project a Shield."],["Z / C","Switch the left / right Shield between normal and Fixed. Fixed braces you inside a stronger enclosure."]],
 		"Kogetsu":[["Z / C","With Genyo fitted, cycle the left / right blade through Genyo L, Genyo R and Senku if fitted."],["Ctrl + click","Use the selected option. Genyo curves left or right from your aim."]],
-		"Scorpion":[["Click / Ctrl + click","Cut with the compact blade or the selected shape. With a missing arm, Skill sets the shoulder blade's power."],["Ctrl+Z / Ctrl+C","Cycle the left / right shape. Straight reaches farthest. Split (Skill 4) has two edges. Fan (Skill 8) has three. Wider shapes hit less hard. Each cut can score one hit."],["Z / C","Brace a missing leg with the left / right Scorpion. Press again to release. A second support moves you faster."],["Click support side","With one leg lost, kick with the supported leg. Skill improves kick power."],["WASD","With both legs lost, walk on your supports. Skill 8 unlocks the roll. Skill 9 gives full roll speed."],["LMB + RMB","Release all supports, then press both buttons for Mantis. Skill extends it faster. Stagger clicks for independent cuts."]],
-		"Shooter cubes":[["LMB / RMB","Click the same hand once to form and again to fire."],["Ctrl+Z / Ctrl+C","Adjust the left / right Shooter. Repeat to finish or select the other hand directly."]],
-		"Bullet adjustment":[["R / T / Y","Raise power / speed / range. Hold Ctrl to lower. Set these before forming."],["F / Ctrl+F","Choose the next / previous piece count before forming."],["G","Scatter formed pieces at your aim."],["H","Switch between a single volley and waves."],["V / Ctrl+V","Raise / lower Hound tracking. Level 0 flies straight."],["B","Cycle Hound's pattern or Viper's programmed path."],["N","Reset power, speed and range to even."]],
+		"Scorpion":[["Click / Ctrl + click","Cut with the compact or the long blade. Up close the long one is Split (Skill 4) or Fan (Skill 8). With a missing arm, Skill sets the shoulder blade's power."],["Ctrl+Z / Ctrl+C","Mole Claw. The left / right blade runs under the floor and comes up at a rival within 7 m. You can't move until then. Dash or jump to give it up."],["Z / C","Cover a wound or lost leg with the left / right Scorpion. Press again to release. A second leg support moves you faster."],["Click support side","With one leg lost, kick with the supported leg. Skill improves kick power."],["WASD","With both legs lost, walk on your supports. Skill 8 unlocks the roll. Skill 9 gives full roll speed."],["LMB + RMB","Release all supports, then press both buttons for Mantis. Skill extends it faster. Stagger clicks for independent cuts."]],
+		"Shooter cubes":[["LMB / RMB","Click the same hand once to form and again to fire."],["Tap Ctrl+Z / Ctrl+C","Take the next preset for the left / right hand's next cube."],["Z / C","Cycle Viper's programmed path."]],
+		"Bullet adjustment":[["Hold Ctrl+Z / Ctrl+C","Open the left / right hand's triangle. Ctrl may be let go. Let go of Z / C to apply it to the next cube, or press Esc to cancel."],["Mouse","Move the dot between power, speed and range."],["Wheel","Choose 1, 8 or 27 pieces."],["G","Scatter formed pieces at your aim."],["H","Switch between a single volley and waves."]],
 		"Hound guidance":[["Z / C","Cycle the left / right Hound pattern. Seek turns immediately, Late seek delays, Straight flies unguided, and Arc turns hardest in midflight."],["Ctrl + fire","Designate by sight when releasing a Hound."]],
 		"Composite bullets":[["Hold LMB + RMB","Start composing both active Shooter rounds. You can let go. Hold both again to cancel."],["LMB or RMB","Click to fire the finished Shooter composite."],["Composite-only gun","Fit both rounds to the same gun. Select either one and hold to fire."]],
-		"Match":[["R","Mark a rival or rally point."],["Ctrl + J","Toggle personal radar. Leave it off to save trion and receive shared scans."],["J","Share a finer radar scan. Higher resolution costs more. Special Tactics extends it."],["Hold Tab","Show scoreboard."],["` (backquote)","Show or hide field control hints."],["Alt + B","Bail out of a Rank War if all rivals are over 60 m away."],["Esc","Open the menu."]]
+		"Match":[["R","Mark a rival or rally point."],["Ctrl + J","Toggle personal radar. Leave it off to save trion and receive shared scans."],["Hold V / J","Share a finer radar scan. Higher resolution costs more."],["Hold Tab","Show scoreboard."],["` (backquote)","Show or hide field control hints."],["Alt + B","Bail out of a Rank War if all rivals are over 60 m away."],["Esc","Open the menu."]],
+		"Operator desk":[["1 / 2 / 3 / 4","Warn that teammate about the rival you point at. On a place, send them there. On a teammate, have them cover that one."],["Space","Warn everyone who can use the report."],["V","Ask a teammate for a radar scan."],["F","Switch a teammate's night or underwater vision."],["Drag","Take a rival to a teammate or Everyone to warn them, or to the ground to show where you expect it. Take a teammate, a card or Everyone to the ground to send them there, to another teammate to cover them, or to an order's flag to join it."],["Pause while dragging","Rest on several teammates to warn each of them."],["Right-drag","Draw an arrow for the squad, or for the teammate it starts on."],["Right-click","Open more orders. Drag an order's flag to move it, or its line to add a stop. The gold star is your captain's rally, which comes first."],["Wheel / middle drag","Zoom or move the map."],["White marker","This rival is about to meet someone. A call still helps."],["Dots / soft area","Where the rival you point at moved / how far a lost one can have got."],["Crossing lines","Two teammates hit the same rival."],["Arrows","Three: they turned to your report. Two: they already faced it."],["Frame / cross","The rival is in sight / nobody is in sight there."],["Crossed blades","That teammate is in a fight."],["Red arc / plate","A hit came from that side / a Shield stopped one there."],["Spikes / drops","Rivals are close by / Trion is low."]]
 	}
+	if not mole_claw:
+		sections.Scorpion = [["Click / Ctrl + click","Cut with the compact blade or the selected shape. With a missing arm, Skill sets the shoulder blade's power."],["Ctrl+Z / Ctrl+C","Cycle the left / right shape. Straight reaches farthest. Split (Skill 4) has two edges. Fan (Skill 8) has three. Wider shapes hit less hard. Each cut can score one hit."],["Z / C","Brace a missing leg with the left / right Scorpion. Press again to release. A second support moves you faster."]]+sections.Scorpion.slice(3)
 	for section: String in sections:
 		var heading := _label(section,19,MINT,"display")
 		heading.custom_minimum_size.y = 31
@@ -1014,7 +1019,7 @@ func _open_trigger_guide(family: String,first := "Asteroid") -> void:
 		divider.custom_minimum_size.y = 2
 		rows.add_child(divider)
 		var row := Control.new()
-		var lines: PackedStringArray = tr(Guide.HELP[chip]).split("\n")
+		var lines: PackedStringArray = tr(Guide.OLD_SCORPION if chip=="Scorpion" and not mole_claw else Guide.HELP[chip]).split("\n")
 		row.custom_minimum_size.y = 23+24*lines.size()
 		rows.add_child(row)
 		var title := _label(chip,19,MINT,"display")
@@ -1027,7 +1032,7 @@ func _open_trigger_guide(family: String,first := "Asteroid") -> void:
 			instruction.size = Vector2(548,24)
 			row.add_child(instruction)
 	if family=="Shooter":
-		rows.add_child(_label("Ctrl+Z adjusts the left Shooter. Ctrl+C adjusts the right.",17,MINT,"body"))
+		rows.add_child(_label("Tap Ctrl+Z (left) or Ctrl+C (right) for the next preset. Hold it to adjust.",17,MINT,"body"))
 		rows.add_child(_label(tr("Firing both shooters delays Shield by %.2f s.") % Guide.FULL_ATTACK_RECOVERY,17,MUTED,"body"))
 
 

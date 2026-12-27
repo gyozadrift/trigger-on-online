@@ -8,7 +8,7 @@ const STEP := 0.125
 const PIECES := [1,8,27]
 const HOUND_TRACKING_DEFAULT := 2
 const HOUND_TRACKING_MAX := 4
-const FACTORY := {"pieces":1,"tracking":HOUND_TRACKING_DEFAULT,"allocation":[4,4,4],"pattern":0}
+const FACTORY := {"pieces":8,"tracking":HOUND_TRACKING_DEFAULT,"allocation":[4,4,4],"pattern":0}
 const Catalog := preload("res://client/fitting_catalog.gd")
 
 static func read_defaults(raw: Variant) -> Array[Dictionary]:

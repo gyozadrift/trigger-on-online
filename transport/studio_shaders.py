@@ -32,6 +32,9 @@ SCENE_SOURCES = (
     "75dbda390b4d6b8d1bba67e8943ace8a4f64f756", "77047cd41f429f33ceff24e890e174f5465e755e",
     "ac01fbb81eae8c57fa52bb0fabc50620e15313fb", "e8b400a126238a2406008b003a32b3ff1a1a6b16",
     "ef6892ed774aa0a60e3e222dba15298f669e8ded", "f2e328ac8a780a17a0c65e242b0c8bc4fc063f03",
+    # Not the studio's: 2 of a fighter's programs as shell/weapon_light.gd changes them. Off this list, a new PC
+    # builds every variant of both, 1.8 s more in one frame before a match or a broadcast.
+    "24797eac4902b421beca1805952bda59cf29e75d", "2beb44cc0d48bddbcc11abccaa34c7e775655aac",
 )
 
 

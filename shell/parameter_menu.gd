@@ -69,7 +69,7 @@ func open() -> void:
 	chart.japanese = TranslationServer.get_locale().begins_with("ja")
 	chart.add_to_group("parameter_chart")
 	ui._place(chart,Rect2(602,195,550,337))
-	var note: Label = ui._text("Range reflects your Trigger Loadout and Skill.\nCommand extends calls. Special Tactics adds scan time and wires.",613,528,529,59,15,ui.MUTED,"body",HORIZONTAL_ALIGNMENT_LEFT,true)
+	var note: Label = ui._text("Range reflects your Trigger Loadout and Skill.\nCommand extends calls. Special Tactics adds wires.",613,528,529,59,15,ui.MUTED,"body",HORIZONTAL_ALIGNMENT_LEFT,true)
 	note.name = "FieldRatings"
 	detail = ui._text("",134,531,463,44,15,ui.MUTED,"body",HORIZONTAL_ALIGNMENT_LEFT,true)
 	detail.add_to_group("parameter_detail")

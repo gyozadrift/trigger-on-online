@@ -267,9 +267,13 @@ static func bounded_chunk(bytes: PackedByteArray, record: Dictionary, index: int
 	if frames[0].tick!=part.first_tick or last!=part.last_tick: return {"error":"chunk_invalid"}
 	return {"frames":frames}
 
+# The field pack of 0.1.0 and 0.1.1. 0.2.0's differs from it only in art and sound, so a recording under either plays.
+# The service goes on naming this one, because the older games play no other.
+const FIRST_PACK := "db2d80c4bd33bba58b8cd789049519b4896e47b594c461945557b479886d26ad"
+
 static func compatible(record: Dictionary, pack: String, content: String) -> bool:
 	return record.get("format")=="city-walk-v1" and record.get("status")=="ready" \
-		and pack.length()==64 and record.get("field_pack_sha256")==pack \
+		and pack.length()==64 and record.get("field_pack_sha256") in [pack,FIRST_PACK] \
 		and content.length()==64 and record.get("content_sha256")==content
 
 static func follow_seat(record: Dictionary) -> int:

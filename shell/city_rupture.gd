@@ -20,6 +20,7 @@ var last_detail := {}
 var holes := {}
 var missing_glass := {}
 var rooms: Rooms  # The furniture and inner walls near the eye.
+var struck := Callable()  # Told what each change did to its thing: worn, thrown or down (cover_marks.gd).
 var falling := Callable()  # Told each body that starts to fall, before frozen's art takes it.
 # Vehicles an Escudo threw clear, by authored body: the change that said so and how far from the
 # authored place the vehicle now stands. `flights` holds the throws still being drawn.
@@ -225,6 +226,7 @@ func change(c: Dictionary, began := -INF) -> bool:
 			last_wear[rec.body] = int(c.id)
 			unit.wear = float(op.wear)
 			unit.integrity = float(op.integrity)
+			if struck.is_valid(): struck.call(body,op.op,unit)
 		"ruined":
 			# Any other unit brought down whole (a fence, tree, pole, pane, vehicle):
 			# frozen hides it and leaves its wreckage; a tree or pole falls from its cut.
@@ -238,6 +240,7 @@ func change(c: Dictionary, began := -INF) -> bool:
 			unit.rubble = slabs
 			unit.wear = 1.0
 			unit.integrity = 1.0
+			if struck.is_valid(): struck.call(body,op.op,unit)
 			if op.has("fall_pivot_mm"):
 				var cut: Variant = op.fall_pivot_mm
 				if not _numbers(cut,3,true) or op.kind not in ["tree","pole"]: return false
@@ -250,6 +253,7 @@ func change(c: Dictionary, began := -INF) -> bool:
 			var shift := Vector3(op.shift_mm[0],op.shift_mm[2],op.shift_mm[1])/1000.0
 			var from := Vector3(op.from_mm[0],op.from_mm[2],op.from_mm[1])/1000.0
 			thrown[body] = [int(c.id),shift]
+			if struck.is_valid(): struck.call(body,op.op,unit)
 			if op.kind=="garden" and not cars.has(body):
 				# The field's carports each make one unit with their car: only what the change moved goes.
 				var boxes: Array = c.rubble.map(func(b: Array) -> AABB: return AABB(Vector3(b[0],b[4],b[1])/1000.0-shift,Vector3(b[2]-b[0],b[5]-b[4],b[3]-b[1])/1000.0))

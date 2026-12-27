@@ -383,9 +383,9 @@ class RankProtocol(QuicConnectionProtocol):
             need(msg.keys() == {'op', 'v'} and self.field_state == 'ready')
             self.reveal_requested = True
             return
-        if msg.get('op') in ('panel', 'bank', 'call'):
-            # Frozen's Shooter panel key, or a loose Viper's saved routes from the field
-            # menu: reliable, on the entry stream. The worker and Rust decide what applies.
+        if msg.get('op') in ('panel', 'bank', 'call', 'tune'):
+            # A key of the hand, a Shooter slot's whole tuning, or a loose Viper's saved
+            # routes from the field menu: reliable, on the entry stream. The worker and Rust decide what applies.
             need(self.field_state == 'ready')
             if msg['op'] == 'panel' and 'sight' in msg:
                 need(msg.keys() == {'op', 'v', 'edge', 'sight', 'reach'} and integer(msg['edge'], 99, 100)
@@ -394,6 +394,12 @@ class RankProtocol(QuicConnectionProtocol):
             elif msg['op'] == 'panel':
                 # 56..91: the Shooter panel's keys; 96..104: F, Z, C, Ctrl+Z, Ctrl+C and the wheel.
                 need(msg.keys() == {'op', 'v', 'edge'} and (integer(msg['edge'], 56, 91) or integer(msg['edge'], 96, 112)))
+            elif msg['op'] == 'tune':
+                # Only to a server whose world feed offered it: the 0.1.1 one ends the seat.
+                need(msg.keys() == {'op', 'v', 'slot', 'shares', 'pieces', 'tracking'} and integer(msg['slot'], 0, 7)
+                     and type(msg['shares']) is list and len(msg['shares']) == 3 and all(integer(n, 1, 8) for n in msg['shares'])
+                     and sum(msg['shares']) == 12 and integer(msg['pieces'], 1, 27) and msg['pieces'] in (1, 8, 27)
+                     and integer(msg['tracking'], 0, 4))
             elif msg['op'] == 'call':
                 need(msg.keys() == {'op', 'v', 'aim', 'left'} and integer(msg['left'], 0, 1)
                      and vector(msg['aim'], 3, 1000) and abs(msg['aim'][2]) <= 854
@@ -422,7 +428,7 @@ class RankProtocol(QuicConnectionProtocol):
         need(self.field_state == 'ready' and msg.keys() == {'op', 'v', 'seq', 'move', 'aim', 'buttons', 'hands', 'presses', 'cycles', 'sight', 'reach'})
         need(integer(msg['reach'], 0, 65535))
         need(msg['op'] == 'move' and integer(msg['seq'], 1, SAFE_INT))
-        need(vector(msg['move'], 2, 1000) and vector(msg['aim'], 3, 1000) and integer(msg['buttons'], 0, 63))
+        need(vector(msg['move'], 2, 1000) and vector(msg['aim'], 3, 1000) and integer(msg['buttons'], 0, 127))
         need(integer(msg['hands'], 0, 15) and integer(msg['presses'], 0, 255) and integer(msg['cycles'], 0, 255))
         need(vector(msg['sight'], 3, 1000) and 980100 <= sum(n*n for n in msg['sight']) <= 1020100)
         if msg['seq'] <= self.last_seq:
@@ -456,7 +462,7 @@ class RankProtocol(QuicConnectionProtocol):
         elapsed = now - self.move_refill
         self.move_refill = now
         self.move_credit = max(0., min(4., self.move_credit + elapsed * 120.) - 1.)
-        edge = (msg['presses'], msg['cycles'], msg['hands'], msg['buttons'] & 35)
+        edge = (msg['presses'], msg['cycles'], msg['hands'], msg['buttons'] & 99)
         changed = edge != self.last_edge
         self.last_edge = edge
         if changed and now >= self.next_duplicate and self.move_credit >= 1.:

@@ -26,6 +26,11 @@ const TOWNS := {
 static func japanese() -> bool:
 	return TranslationServer.get_locale().get_slice("_",0)=="ja"
 
+# The service marks a bot's name " [Bot]", in Japanese " [AI]". Before 0.2.0 it was " [AI]" in both.
+# Only a person's look has a face, and a person's name may end in anything.
+static func marked(name: String, look: Dictionary, ja: bool) -> String:
+	return name if ja or look.has("face") or not name.ends_with(" [AI]") else name.trim_suffix(" [AI]")+" [Bot]"
+
 static func family(key: String) -> String:
 	return FAMILY.get(key,key) if japanese() else key
 

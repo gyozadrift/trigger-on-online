@@ -14,6 +14,7 @@ var season
 var look
 var parameters
 var fitting: Fitting
+var shooter_presets := preload("res://client/shooter_presets.gd").load_all()
 var rules := {}
 var ui
 var menu: Menu
@@ -84,6 +85,7 @@ func leave(clear_selection := false, focus := "Agents & Squads") -> void:
 	squads.reset()
 	account_id = ""
 	roster = {}
+	shooter_presets.adopt("")
 	design = {}
 	rules = {}
 	if clear_selection: selected_agent = ""
@@ -171,6 +173,7 @@ func open_editor(id: String) -> void:
 
 func cancel_design() -> void:
 	if busy: return
+	shooter_presets.adopt("")
 	design = {}
 	menu.redraw("Direct Recruit" if editing_id.is_empty() else "Edit agent")
 	editing_id = ""
@@ -181,6 +184,8 @@ func open_trigger_set() -> void:
 	fitting = Fitting.new()
 	fitting.draft = design.build.duplicate(true)
 	fitting.rules = rules
+	fitting.agent_id = editing_id
+	fitting.shooter_presets = shooter_presets
 	fitting.japanese = ui.language == "ja"
 	fitting.display_font = ui.display_font
 	fitting.regular_font = ui.regular_font
@@ -318,6 +323,7 @@ func _dispatch(result: int, code: int, reply: Variant) -> void:
 			menu.show_design()
 		"create","random","save":
 			selected_agent = reply.recruit.id
+			if action=="create": shooter_presets.adopt(selected_agent)
 			next_focus = "Edit agent" if action=="save" else "Agent"+selected_agent
 			random_key = ""
 			direct_key = ""

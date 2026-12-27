@@ -2,6 +2,7 @@
 extends Node3D
 
 const Jacket := preload("res://shell/jacket_emblem.gd")
+const WeaponLight := preload("res://shell/weapon_light.gd")
 
 var wardrobe
 var actor := {}
@@ -20,7 +21,9 @@ var falling := 0.0          # The speed of the fall now ending.
 var stroke_at := 0.0
 var rolled := 0.0
 var emblem: Texture2D        # Its squad's drawn emblem, or null for the default mark.
-var bus_for := Callable()  # On the river: which bus a sound at a point plays through.
+var bus_for := Callable()  # Which bus a sound at a point plays through.
+var stepped := -INF        # When it was last heard to step, and until when it is not
+var quiet_until := -INF    # (hearing.gd: a step heard before it came into view).
 # On the river, from the field: the water's own shader and its level, for a swimmer's
 # wake (frozen arena_view.gd `wakes`), and the current at a point, which a swimmer's
 # stroke is told from.
@@ -34,6 +37,9 @@ var wake: MeshInstance3D
 const PUSH_DRAWN_LATE := 0.15
 var variation := RandomNumberGenerator.new()
 var departure # Frozen bailout.gd while the trion body leaves the field.
+var stoop := 0.0 # The crouch the worker knows of, without that kneeling.
+var kneel := 0.0 # How far it is down while its Mole Claw is on its way (city_arms.gd: actor.rooted).
+const KNEEL := 0.62
 # Another fighter's rig: where it was drawn when its latest pose arrived, and when.
 var origin := Vector3.ZERO
 var arrival := 0.0
@@ -66,6 +72,7 @@ func bind(seat: int, squad: int, member: int, look: Dictionary, feet: Vector3, f
 		snow_steps.append([load(snow+".wav"),load(snow+"_b.wav")])
 	rig = wardrobe.create(self,actor,false)
 	Jacket.prepare(rig.kit)
+	WeaponLight.prepare()
 	rig.merge({"render_air":0.0,"render_gait":-1.0,"swing_fraction":-1.0,"swing_ages":{},"pad_load":0.0,"field_cubes":true},true)
 	rig.root.position = feet
 
@@ -106,6 +113,7 @@ func appear(feet: Vector3, facing: Vector2) -> void:
 	mode = "ground"
 	heard = ""
 	rolled = 0.0
+	kneel = -1.0 # Down already where its first pose finds it on a claw.
 	rig.swing_ages.clear()
 	rig.root.position = feet
 
@@ -162,6 +170,10 @@ func restore() -> void:
 func body_drop() -> float:
 	return load("res://battle_frontend/trion_body.gd").posture_drop(actor)
 
+# How far its chest is below a standing one's: motion.rs::muzzle_drop, by which the worker places its blades.
+func muzzle_drop() -> float:
+	return 0.64 if body_drop()>0.0 else stoop*(0.80-0.26*smoothstep(0.12,1.10,actor.travel_velocity.length()))
+
 # Visible joints in world space, normalized to the competition height.
 func contact_joints() -> PackedVector3Array:
 	var points := PackedVector3Array()
@@ -197,6 +209,10 @@ func present(feet: Vector3, facing: Vector2, state: String, pitch: float, crouch
 				departure = null
 		return
 	mode = state
+	stoop = crouch
+	var down := float(actor.get("rooted",false) and state=="ground")
+	kneel = down if kneel<0.0 else move_toward(kneel,down,dt/0.12)
+	crouch = maxf(crouch,KNEEL*smoothstep(0.0,1.0,kneel))
 	# Trigger cut and cube times share this monotonic presentation clock.
 	actor.pose_clock = Time.get_ticks_usec()/1000000.0
 	# Frozen battle.gd::move_actor keeps one stride clock from the distance
@@ -231,6 +247,7 @@ func present(feet: Vector3, facing: Vector2, state: String, pitch: float, crouch
 	# Before `swimming` is set for this pose: _swim reads whether the fighter was in the water.
 	if state in ["swim","dive"]: _swim(feet,facing,state == "dive",dt,predicted)
 	actor.swimming = state in ["swim","dive"]
+	actor.grounded = state=="ground"
 	_sound_of_moving(feet,state,dt)
 	var lower := body_drop()
 	actor.crouch_amount = 0.0 if lower>0 else crouch
@@ -275,7 +292,8 @@ func present(feet: Vector3, facing: Vector2, state: String, pitch: float, crouch
 	rig.head.act(actor,dt,rig.hit)
 	for side: int in rig.motion.footfalls:
 		# Frozen main.gd::_on_boot_contact: no boots on a roll, and a blade's own tap on a supported leg.
-		if _rolling() or push_steps: break
+		if _rolling() or push_steps or actor.pose_clock<quiet_until: break
+		stepped = actor.pose_clock
 		if cue.is_valid() and ("left_leg" if side==0 else "right_leg") in actor.get("scorpion_supports",{}).values():
 			cue.call("scorpion_step",feet)
 			continue

@@ -21,8 +21,8 @@ var metres := 30.0
 var profile: Dictionary
 
 const EMBEDDED_LANE := "res://client/studio/scope_lane.bin"
-const RANGE_SIZE := 9215512
-const RANGE_HASH := "0b4ec3d154a6859b83d4c16b3734c5cf517d005fb02cb6448bba94a594595f53"
+const RANGE_SIZE := 8051240
+const RANGE_HASH := "16a34f2d5bc7d39c8ce348d7578883ffa8e18c9ef0b033b11c913305930d6b05"
 static var verified_scene: PackedScene
 # Its shaders stay compiled with the scene above, until the game closes.
 static var drawn_before := false

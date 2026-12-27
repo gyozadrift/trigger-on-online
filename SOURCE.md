@@ -31,7 +31,7 @@ Not signed: Windows cannot tell you who made these files.
 The check compares the download with this source. It never starts the game. You need Windows, Python 3.14, the official Godot 4.7.2 (both of its programs in one folder) and this repository at the release's tag. Keep the repository in a folder with a short path, such as `C:\too`, because Godot's source has long file names:
 
 ```powershell
-git clone --branch v0.1.1 https://github.com/gyozadrift/trigger-on-online.git C:\too
+git clone --branch v0.2.0 https://github.com/gyozadrift/trigger-on-online.git C:\too
 ```
 
 Run everything below in that folder. First make a new folder `parts` and fill it. You can leave things out: the check then says NOT CHECKED for them.

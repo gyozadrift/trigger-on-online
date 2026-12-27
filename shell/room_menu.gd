@@ -41,7 +41,7 @@ func _field(room: Dictionary) -> String:
 
 func _format(room: Dictionary) -> String:
 	var squads := t("%d squads", "%d部隊") % int(room.get("squad_count", 2))
-	return squads + " + AI" if room.get("fill", false) else squads
+	return squads + t(" + bots", " + AI") if room.get("fill", false) else squads
 
 func _capacity(room: Dictionary) -> String:
 	return "%d/%d" % [int(room.human_count), int(room.human_capacity)]
@@ -253,14 +253,14 @@ func _config(id: String, privacy: String, creating: bool) -> Dictionary:
 		_picker("RoomSquads", t("Squads", "部隊数"), Rect2(912,283,236,42), choices, [3,4,0], draft, "squad_count", true)
 		var with_ai: bool = draft.difficulty != ""
 		(ui.stage.get_node("RoomSquads") as OptionButton).set_item_disabled(2, not with_ai)
-		ui._text(t("AI", "AI"), 661, 342, 487, 25, 16, ui.MUTED)
-		for choice in [["RoomWithAI", t("With AI", "AIあり"), 661, true], ["RoomPlayersOnly", t("Players only", "プレイヤーのみ"), 912, false]]:
+		ui._text(t("Bots", "AI"), 661, 342, 487, 25, 16, ui.MUTED)
+		for choice in [["RoomWithAI", t("With bots", "AIあり"), 661, true], ["RoomPlayersOnly", t("Players only", "プレイヤーのみ"), 912, false]]:
 			var button := _button(choice[0], choice[1], Rect2(choice[2],371,236,42), _choose_ai.bind(choice[3]))
 			ui._style_button(button, false, choice[3] == with_ai)
 			if choice[3] == with_ai: button.add_theme_color_override("font_color", ui.MINT)
 			button.set_meta("chosen", choice[3] == with_ai)
 		if with_ai:
-			_picker("RoomDifficulty", t("AI level", "AIの強さ"), Rect2(661,459,487,42), ui.TIERS, DIFFICULTIES.slice(1), draft, "difficulty", true)
+			_picker("RoomDifficulty", t("Bot level", "AIの強さ"), Rect2(661,459,487,42), ui.TIERS, DIFFICULTIES.slice(1), draft, "difficulty", true)
 		else:
 			ui._text(t("Every squad needs a player on the field.", "各部隊に戦闘員のプレイヤーが必要です。"),661,430,487,42,18,ui.MUTED).name = "RoomHint"
 		_store_form(draft)
@@ -439,7 +439,7 @@ func _name_cell(row: Control, words: String, typed: String, box: Rect2, px: int,
 func _ai(rows: VBoxContainer, room: Dictionary) -> void:
 	if not room.get("fill", false): return
 	var tier: String = ui.tr(ui.TIERS[DIFFICULTIES.find(room.bot_difficulty)-1])
-	_cell(_row(rows,40), t("AI fills the rest  ·  %s", "残りはAIが参加  ·  %s") % tier, Rect2(22,0,504,40),17,ui.MINT,"display").name = "RoomAI"
+	_cell(_row(rows,40), t("Bots fill the rest  ·  %s", "残りはAIが参加  ·  %s") % tier, Rect2(22,0,504,40),17,ui.MINT,"display").name = "RoomAI"
 
 func _observer(room: Dictionary) -> void:
 	var observer := t("Observer left", "観戦者（退出済み）") if room.observer_left else t("Full-field observer", "全体を見られる観戦者")

@@ -8,6 +8,9 @@ const CHANNEL := Color("#24495e")
 const GRID := Color("#67818d55")
 const DECK := Color("#767f83")
 const BAND_FONT_SIZE := 13
+const RIVAL := Color("#f2d59a")
+const ORDER := Color("#83e7bd")  # As its flag on the Operator's map.
+const Radio = preload("res://shell/operator_radio.gd")
 var chart := {}
 var origin := Vector2.ZERO
 var forward := Vector2.UP
@@ -18,6 +21,10 @@ var previous_grants := []
 var squad_mark := Vector2.INF
 var operator_mark := Vector2.INF
 var guide := PackedVector2Array()
+var guess := false
+var order := []  # The Operator's order to this fighter: its kind and its place.
+var mark_seen := false
+var asked := ""  # The key that answers the Operator's request for a scan.
 
 func read_eye(eye:Camera3D, feet:Vector3, radar_range:float, grants:Array, mark:Vector2) -> void:
 	var axis := -eye.global_transform.basis.z
@@ -41,6 +48,10 @@ func read_eye(eye:Camera3D, feet:Vector3, radar_range:float, grants:Array, mark:
 		if pos.is_finite() and origin.distance_squared_to(pos)<=reach*reach:
 			contacts.append({"pos":pos,"ally":grant.ally,"marked":grant.get("marked",false)==true,"band":str(grant.get("band",""))})
 	queue_redraw()
+
+# In a corner, farther off than anything the fighter is about to meet: above the middle it hid who is straight ahead.
+func _request_box() -> Rect2:
+	return Rect2(6,size.y-30,26,24)
 
 func _plot(point: Vector2) -> Vector2:
 	var diff := point - origin
@@ -72,15 +83,20 @@ func _draw() -> void:
 		draw_arc(mark,8,0,TAU,20,Color("#83ffcc"),1.8,true)
 		draw_line(mark+Vector2(-10,0),mark+Vector2(-5,0),Color.WHITE,1.5)
 		draw_line(mark+Vector2(5,0),mark+Vector2(10,0),Color.WHITE,1.5)
+		# A teammate has this place in sight: an eye over the fighter's own mark.
+		if mark_seen:
+			var eye := mark+Vector2(0,-14)
+			draw_colored_polygon(PackedVector2Array([eye+Vector2(-7,0),eye+Vector2(-3,-4),eye+Vector2(3,-4),eye+Vector2(7,0),eye+Vector2(3,4),eye+Vector2(-3,4)]),Color("#83ffcc"))
+			draw_circle(eye,2.2,Color("#0b1824"))
 	draw_line(Vector2(center.x,0), Vector2(center.x,size.y), GRID, 1.0, true)
 	draw_line(Vector2(0,center.y), Vector2(size.x,center.y), GRID, 1.0, true)
 	var segment:=_guide_segment()
 	if not segment.is_empty():
-		preload("res://shell/operator_radio.gd").draw_guide(self,segment[0],segment[-1],0.8)
+		Radio.draw_guide(self,segment[0],segment[-1],0.8,RIVAL if guess else Color.TRANSPARENT)
 	for contact: Dictionary in contacts:
 		var point := _plot(contact.pos)
 		var ink := Color("#0b1824")
-		var color: Color = team_color if contact.ally else Color("#f2d59a")
+		var color: Color = team_color if contact.ally else RIVAL
 		if contact.ally:
 			draw_circle(point,6.0,ink)
 			draw_circle(point,4.5,color)
@@ -97,12 +113,26 @@ func _draw() -> void:
 		var where:=_plot(operator_mark)
 		draw_arc(where,9.5,0,TAU,32,Color("#ffb970"),2.0,true)
 		draw_arc(where,12.0,0,TAU,32,Color("#ffdeb488"),1.0,true)
+	if not order.is_empty():
+		var flag := _flag()
+		draw_circle(flag,10.0,Color("#0b1824"))
+		draw_arc(flag,10.0,0,TAU,32,ORDER,1.8,true)
+		Radio.draw_icon(self,order[0],flag,0.55,ORDER)
 	var arrow := PackedVector2Array([center+Vector2(0,-6), center+Vector2(5,5), center+Vector2(0,3), center+Vector2(-5,5)])
 	draw_colored_polygon(arrow, Color.WHITE)
 	for label: Dictionary in altitude_labels(segment):
 		var bounds: Rect2 = label.bounds
 		draw_rect(bounds,Color("#18232cf2"))
 		draw_string(ThemeDB.fallback_font,bounds.position+Vector2(2,13),label.band,HORIZONTAL_ALIGNMENT_LEFT,-1,BAND_FONT_SIZE,Color("#ffe6ae"))
+	if asked!="":
+		var box := _request_box()
+		draw_rect(box,Color("#18232cf2"))
+		draw_rect(box,Color("#ffb970"),false,2.0)
+		draw_string(ThemeDB.fallback_font,box.position+Vector2(0,18),asked,HORIZONTAL_ALIGNMENT_CENTER,box.size.x,17,Color.WHITE)
+
+# Off the radar, the flag stands at its edge.
+func _flag() -> Vector2:
+	return _plot(order[1]).clamp(Vector2(12,12),size-Vector2(12,12))
 
 func _guide_segment() -> PackedVector2Array:
 	if guide.is_empty() or reach<=0.0: return PackedVector2Array()
@@ -123,6 +153,8 @@ func altitude_labels(segment:=_guide_segment()) -> Array[Dictionary]:
 	var dots: Array[Vector2] = []
 	var occupied: Array[Rect2] = [Rect2(size*0.5-Vector2(6,7),Vector2(12,14))]
 	if squad_mark.is_finite(): occupied.append(Rect2(_plot(squad_mark)-Vector2(13,13),Vector2(26,26)))
+	if asked!="": occupied.append(_request_box())
+	if not order.is_empty(): occupied.append(Rect2(_flag()-Vector2(11,11),Vector2(22,22)))
 	if operator_mark.is_finite(): occupied.append(Rect2(_plot(operator_mark)-Vector2(13,13),Vector2(26,26)))
 	if not segment.is_empty():
 		var tip:Vector2=segment[-1]

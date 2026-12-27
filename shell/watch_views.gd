@@ -400,13 +400,13 @@ func sample(frame: Dictionary) -> void:
 	previous = frame if latest.is_empty() else latest
 	latest = frame
 	field.replay_tick = float(previous.tick)
-	# The service marks a generated fighter " [AI]" (ordinary_fixtures._field_cfg) for
+	# The service marks a generated fighter " [Bot]", in Japanese " [AI]" (ordinary_fixtures._field_cfg) for
 	# matches that mix players in. Watch opens only an empty exhibition, every fighter
 	# generated, and frozen's board rows and hover card read the plain name
 	# (battle.gd:2013, scoreboard.gd:44, watch_agent_card.gd:67).
 	for id in frame.cards.size():
 		frame.cards[id].merge({"id":id,"team":int(field.teams[id]),"member":field._member(id),
-			"display_name":field.fighters[id].trim_suffix(" [AI]"),"squad_name":field.squads[int(field.teams[id])],
+			"display_name":field.fighters[id].trim_suffix(" [AI]").trim_suffix(" [Bot]"),"squad_name":field.squads[int(field.teams[id])],
 			"alive":frame.fighters[id][2]!="out"})
 	board.refresh(standings(frame))
 	read_plates(frame)

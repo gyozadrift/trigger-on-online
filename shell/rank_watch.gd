@@ -54,14 +54,14 @@ func offer() -> void:
 	picker("Field",t("Field","フィールド"),Rect2(132,523,489,42),ui.MAPS,"selected_map")
 	picker("Weather",ui.tr("Weather"),Rect2(661,195,235,42),ui.WEATHER,"selected_weather")
 	picker("Time",ui.tr("Time"),Rect2(912,195,236,42),ui.TIMES,"selected_time")
-	picker("Level",t("AI level","AIの強さ"),Rect2(661,283,487,42),ui.TIERS,"selected_difficulty")
+	picker("Level",t("Bot level","AIの強さ"),Rect2(661,283,487,42),ui.TIERS,"selected_difficulty")
 	ui._text(t("Follow a fighter or use four cameras.", "隊員を追うか、4画面で観戦できます。"),661,352,487,42,19,ui.INK)
 	ui._rect(661,528,487,1,ui.LINE)
-	ui._text(t("One AI match a day. It earns no career credit.", "AI戦の観戦は1日1試合。戦績には反映されません。"),661,540,487,36,17,ui.MUTED)
+	ui._text(t("One bot match a day. It earns no career credit.", "AI戦の観戦は1日1試合。戦績には反映されません。"),661,540,487,36,17,ui.MUTED)
 	button("Back","Back",Rect2(132,604,150,43),exit_title)
 	var recordings := button("Recordings",flow.recordings.title(),Rect2(588,604,272,43),flow.recordings.refresh)
 	ui._style_button(recordings,true,false,ui.TEAL)
-	button("Start",t("Watch AI match","AI戦を観戦"),Rect2(876,604,272,43),start,true).grab_focus()
+	button("Start",t("Watch bot match","AI戦を観戦"),Rect2(876,604,272,43),start,true).grab_focus()
 
 func picker(id: String, title: String, box: Rect2, values: Array, chosen: String) -> void:
 	ui._text(title,box.position.x,box.position.y-29,box.size.x,25,16,ui.MUTED)
