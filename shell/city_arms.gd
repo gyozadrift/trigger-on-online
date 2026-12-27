@@ -47,6 +47,10 @@ const RIFLE_CUES := {7:"egret",8:"lightning",9:"ibis"}
 const IBIS_COOLDOWN := 1.85  # sniper.rs::rifle; frozen Armory.
 const TICK := 1.0/60.0
 const GUN_KICK := {"Handgun":0.78,"Assault Rifle":0.55,"Shotgun":1.45,"Gatling Cannon":0.34,"Grenade Gun":1.65}
+# Seconds before a hand may act again, for its ring: weapon_rules.rs, melee.rs, sniper.rs.
+const CUBE_RECOVERY := {1:0.36,2:0.54,3:0.49,4:1.55}
+const RIFLE_RECOVERY := {7:1.15,8:0.72,9:IBIS_COOLDOWN}
+const CUT_RECOVERY := {1:1.12,3:0.39,4:1.0,5:0.56,6:0.44,7:1.05}
 const RIFLE_KICK := {7:0.70,8:0.42,9:1.35}
 # Frozen combat.gd constants used for presentation timing.
 const SLASH_SECONDS := 0.31
@@ -59,8 +63,25 @@ const BLADE_LINK_GRACE := 0.24
 const GUARD_SECONDS := 0.33
 const SWEEP_SECONDS := 0.217-0.09 # combat.gd BLADE_SWEEP_START: the "kogetsu" cue.
 
+const Forms := preload("res://shell/scorpion_forms.gd")
+const MoleClaw := preload("res://shell/mole_claw.gd")
+const WeaponLight := preload("res://shell/weapon_light.gd")
+const Bounds := preload("res://shell/replay_bounds.gd")
 var Hands
 var effects: Node3D
+var claws := MoleClaw.new() # The Mole Claws in view, and this seat's own for its movement.
+var claw_rows: Array = []   # latest.fx's claws and covers, once read.
+var claws_before: Array = [] # Those of the view before, while this one's rest can still be on its way.
+var seal_rows: Array = []
+var light := WeaponLight.new() # Which weapons and arms are without light.
+var covers := {}            # Fighter in view -> {"hands": bits of the hands that cover, "parts": part -> its first tick, "told"}.
+var forms := {}             # Fighter -> its scorpion_forms.gd, which hangs on its rig.
+var readies := [0,0]        # The tick each own Scorpion hand is ready at, as the worker told it; 0: not told,
+var readies_told := -1      # and the view that told it.
+var claw_ends := [-1,-1]    # Each own hand's claw as last told: its blade's tick, 0 before it is fixed, -1 none.
+var steady_forms := [0,0]   # Each hand's Scorpion shape as shown, and the tick of the first view that had another.
+var _forms_left := [-1,-1]
+var mole_claw := false      # This server has 0.2.0's Scorpion: Ctrl+Z and Ctrl+C start a claw, the aim picks the shape.
 var guide: Node3D # Frozen viper_guide.gd: the course a held Viper cube would fly.
 var course_hand := -1 # The hand whose Viper cube the guide shows, while it is shown.
 var viper # shell/city_viper.gd: the course it draws.
@@ -104,6 +125,18 @@ var _hover := {} # Seat and hand -> last drawn height above the feet and frame t
 var predicted := {} # Physical hand -> {"kind","at","uses","cue"} for the owner's press.
 var shown_uses := {} # "seat:hand" -> use count last given to the rig.
 var cues: Array[Dictionary] = [] # Owner cues due at a later frame.
+var recovering := [Vector2.ZERO,Vector2.ZERO] # Each hand's last use on this clock, and the seconds before its next.
+var _uses_shown := [-1,-1]
+var _mixed := 0.0 # The wait both hands take when the composite in them flies: its slower round's.
+var presets := preload("res://client/shooter_presets.gd").new()
+var agent := "" # Whose presets the slots take.
+var send_tune: Callable
+var takes_tune := false # The server offered the whole tuning in one line; the 0.1.1 one never does.
+var tunings := [null,null,null,null,null,null,null,null] # Each Shooter slot's [power, speed, range, pieces, tracking] as last told.
+var _loadout := [null,null,null,null,null,null,null,null] # The same as the loadout set them: preset 1.
+var _asked := {} # Slot -> {"values","at"}: sent, and not seen in a view yet.
+var _chosen := {} # Slot -> the preset last taken, 0 to 2.
+var _formed := {} # Hand -> the tuning its held cube was formed with.
 var switching := {} # Physical hand -> {"pick","at"} for the owner's slot switches.
 var rifle_ready := {} # Physical hand -> when the owner's rifle can be predicted to fire again.
 var _bursts := {}
@@ -113,6 +146,10 @@ var peer_damage := 0.0
 var owner_damage := 0.0
 var call_sign := "" # This fighter's name, for the line over its Trion.
 var _broke := []  # The hand and tick of this seat's last shot through a guard.
+
+func _init() -> void:
+	add_child(claws)
+	claws.hide()
 
 func bind(world: SubViewport, own_seat: int, own_fitting: Dictionary, rig, field_hud, language: String) -> void:
 	Hands = load("res://battle_frontend/trigger_hands.gd")
@@ -243,7 +280,13 @@ func receive(arms: Variant, at := -1.0) -> void:
 	_rounds = []
 	_rounds_read = 0
 	_rounds_place = -1
+	# A large view comes in parts: a claw is gone once a second view doesn't have it (mole_claw.gd::heed). A
+	# recording's views are whole.
+	claws_before = claw_rows.duplicate() if not audience and latest is Dictionary and int(arms.get("tick",0))-int(latest.get("tick",0))<=3 else []
 	latest = arms
+	claw_rows.clear()
+	seal_rows.clear()
+	_read_scorpions(arms.fx)
 	snapshots.clear()
 	received_at = at if at >= 0.0 else Time.get_ticks_usec()/1000000.0
 	rounds_at = received_at
@@ -499,7 +542,30 @@ func show_course(camera: Camera3D, geometry, feet: Vector3, bodies: Array, mirro
 	guide.show_course(viper,actor,geometry.viper_mark(camera,feet,bodies,sight_cubes()),mirror,plan,camera,dt,"")
 
 func extend(items: Array) -> void:
-	if latest is Dictionary and latest.get("fx") is Array: latest.fx.append_array(items)
+	if latest is Dictionary and latest.get("fx") is Array:
+		latest.fx.append_array(items)
+		_read_scorpions(items)
+
+# The view's Mole Claws and covers. One this game can't read is left out.
+func _read_scorpions(items: Array) -> void:
+	for item: Variant in items:
+		if not item is Array or item.is_empty(): continue
+		if item[0]=="claw":
+			if MoleClaw.readable(item):
+				claw_rows.append(item)
+				claws_before = claws_before.filter(func(row: Array) -> bool: return row[1]!=item[1])
+		elif item[0]=="seal":
+			if item.size()>=4 and item.slice(1,4).all(func(n: Variant) -> bool: return n is int or n is float) \
+				and int(item[2]) in [0,1] and int(item[3]) in range(Forms.PARTS.size()): seal_rows.append(item)
+		elif item[0]=="broken": light.told(item,int(latest.tick))
+		elif item[0]=="ready" and not audience and item.size()>=4 and Bounds.number(item[1],0,15) and _own(int(item[1])) \
+			and Bounds.number(item[2],0,108002) and Bounds.number(item[3],0,108002):
+			readies = [int(item[2]),int(item[3])]
+			readies_told = int(latest.tick)
+
+# The claws of this view, and of the one before while this one's parts can still bring them.
+func claws_told() -> Array:
+	return claw_rows if claws_before.is_empty() else claw_rows+claws_before
 
 const ROUND_PACES := [4.0,260.0] # Metres a second: slower than any round flies, and faster.
 const ROUND_LEAD := 0.15  # A late view holds a round here rather than letting it fly on unseen.
@@ -616,6 +682,12 @@ func _launch_of(one: Dictionary) -> Dictionary:
 # Replay seeks: forget what was presented so the new position starts clean.
 func silence_replay() -> void:
 	latest = null
+	light.clear()
+	claw_rows.clear()
+	claws_before.clear()
+	seal_rows.clear()
+	covers.clear()
+	claws.rewind()
 	_veiled.clear()
 	_unveiling.clear()
 	for veil in _veils: veil.node.queue_free()
@@ -679,6 +751,8 @@ func set_rig(id: int, rig) -> void:
 		_hover.erase(Vector2i(id,h))
 	cuts.erase(str(id)+":0")
 	cuts.erase(str(id)+":1")
+	covers.erase(id)
+	if rig!=null and forms.has(id) and not is_same(forms[id].model,rig.rig): forms.erase(id)
 	# A new rig starts at use 0; count only what this seat sees from now on.
 	seen_uses[id] = [0,0]
 	stood.erase(id)
@@ -732,6 +806,10 @@ func _fighter(rig, id: int, hands: Array, main_on_left: bool, now: float) -> voi
 	_dress(rig,hands,main_on_left)
 	var actor: Dictionary = rig.actor
 	_body(actor,id,main_on_left)
+	_covered(actor,id)
+	actor.rooted = _own(id) and not claws.own.is_empty()
+	for row: Array in claws_told():
+		if int(row[2])==id and (MoleClaw.holds(row,int(latest.tick)) if _own(id) else claws.kneels(row,int(latest.tick))): actor.rooted = true
 	var paired := false
 	for h in 2:
 		var role := _role(h,main_on_left)
@@ -748,10 +826,14 @@ func _fighter(rig, id: int, hands: Array, main_on_left: bool, now: float) -> voi
 		# frozen agent_motion.gd starts a stroke on any change and then reads
 		# the cut's stage, which only an active cut supplies.
 		var adopted := not shown_uses.has(key)
-		actor[role+"_trigger"] = chip if uses>=int(shown_uses.get(key,0)) and not adopted else ""
+		# A Mole Claw is a use without a stroke.
+		var sent_off := _own(id) and _clawing(h) and uses>int(shown_uses.get(key,0))
+		actor[role+"_trigger"] = chip if uses>=int(shown_uses.get(key,0)) and not adopted and not sent_off else ""
 		actor[role+"_use"] = uses
 		shown_uses[key] = uses
 		var cut: Variant = hand[4]
+		if cut is Array and Forms.told(cut): actor.get_or_add("scorpion_casts",[null,null])[h] = cut
+		elif actor.has("scorpion_casts"): actor.scorpion_casts[h] = null
 		if cut is Array:
 			# [start tick, stage, forward x, forward z, pitch, range]
 			var born := clock_of(int(cut[0]))
@@ -807,6 +889,7 @@ func _fighter(rig, id: int, hands: Array, main_on_left: bool, now: float) -> voi
 					# A stroke started in view: the rig starts it with a new use.
 					seen_uses[id][h] += 1
 					actor[role+"_use"] = int(seen_uses[id][h])
+					light.stroke(id,h,_light_time(born),_cut_wait(cut),move)
 				# The worker has named this stroke's kind (local_press).
 				actor.erase(role+"_cut_unnamed")
 				if guess.get("kind","")!="Kogetsu" or int(guess.uses)!=int(hand[2]):
@@ -914,6 +997,43 @@ func _support_changed(actor: Dictionary, id: int, before: Dictionary, after: Dic
 		else: hud.notice(tr("Left leg support released" if before[role]=="left_leg" else "Right leg support released"),1.6)
 		return
 
+# The wounds a fighter's Scorpions cover: ["seal", fighter, hand, part]. New bands close with a sound; those it
+# had when it was first seen are shut already.
+func _covered(actor: Dictionary, id: int) -> void:
+	var before: Variant = covers.get(id)
+	var hands := 0
+	var parts := {}
+	for row: Array in seal_rows:
+		if int(row[1])!=id: continue
+		hands |= 1<<int(row[2])
+		var part := int(row[3])
+		parts[part] = before.get("parts",MoleClaw.NONE).get(part,float(latest.tick)) if before!=null else -INF
+	if hands==0:
+		# The rest of a large view comes on its own: a cover is off once a second view doesn't have it.
+		if before==null or (not before.is_empty() and int(latest.tick)-int(before.told)>3): covers[id] = MoleClaw.NONE
+		return
+	covers[id] = {"hands":hands,"parts":parts,"told":int(latest.tick)}
+	if before!=null and hands & ~int(before.get("hands",0)): sound.play_at("scorpion_brace",Vector3(actor.pos.x,float(actor.elevation)+1.16,actor.pos.y))
+
+func covering(h: int) -> bool:
+	return bool(int(covers.get(seat,MoleClaw.NONE).get("hands",0)) & (1<<h))
+
+func _own_claw(h: int) -> Variant:
+	for row: Array in claws_told():
+		if int(row[2])==seat and int(row[3])==h: return row
+	return null
+
+# Its price of 0.60 as a view tells Trion: 1000 to a point, and a point is 36.
+const CLAW_COST := 17.0
+
+# Whether a claw asked for now can start, as far as this seat can tell: then it stands at once. The worker
+# still decides, and a claw it refuses holds this seat no longer than its answer takes (mole_claw.gd::heed).
+func can_claw(h: int) -> bool:
+	if latest==null or audience or not mole_claw or own_chip(h)!=SCORPION or cloaked() or covering(h): return false
+	var body: Variant = _body_item(seat)
+	if body!=null and ((int(body[2])&12)==12 or int(body[5][h])>=0): return false
+	return latest.hands[h][4]==null and _own_claw(h)==null and _recovered(h)>=1.0 and float(latest.trion[0])>=CLAW_COST and not _inside_fixed()
+
 func _worn_item(id: int) -> Variant:
 	if latest == null: return null
 	for item: Array in latest.fx:
@@ -924,6 +1044,66 @@ func _worn_item(id: int) -> Variant:
 func scope_hand() -> int:
 	var body: Variant = _body_item(seat)
 	return int(body[3]) if body != null and not audience else -1
+
+# The start's item names every Shooter slot's tuning, and that the server takes a new one whole.
+func offer_tuning(slots: Array) -> void:
+	takes_tune = true
+	for slot in 8:
+		if not slots[slot] is Array or slots[slot].size()!=5: continue
+		_loadout[slot] = slots[slot].map(func(n) -> int: return int(n))
+		if tunings[slot]==null: tunings[slot] = _loadout[slot].duplicate()
+
+# What this seat's view says of its selected Shooter slots and held cubes.
+func _note_tunings(now: float) -> void:
+	for h in 2:
+		var hand: Array = latest.hands[h]
+		var slot := h*4+int(hand[1])
+		if int(hand[0]) in SHOOTER_ROUNDS and _own_form(h,int(hand[1]))==0 and hand.size()>8 and hand[8] is Array:
+			tunings[slot] = hand[8].slice(0,5).map(func(n) -> int: return int(n))
+			if _loadout[slot]==null: _loadout[slot] = tunings[slot].duplicate()
+		var holding := false
+		for item: Array in latest.fx:
+			if _held_bank(item) and int(item[1])==seat and int(item[2])==h: holding = true
+		if not holding: _formed.erase(h)
+		elif not _formed.has(h) and tunings[slot]!=null: _formed[h] = tunings[slot]
+	for slot: int in _asked.keys():
+		if tunings[slot]==_asked[slot].values or now-float(_asked[slot].at)>1.0: _asked.erase(slot)
+
+# The tuning a slot's next cube takes: the one just asked for until a view answers.
+func next_tuning(slot: int) -> Variant:
+	return _asked[slot].values if _asked.has(slot) else tunings[slot]
+
+# Preset 1 is the loadout's setting; 2 and 3 are this PC's. Only a Hound's tracking is its own.
+func _presets(slot: int, round_id: int) -> Array:
+	var own: Array = _loadout[slot]
+	var options := [own]
+	for entry: Dictionary in presets.pair(agent,slot,own[4]):
+		options.append(entry.allocation+[entry.pieces,entry.tracking if round_id==HOUND else own[4]])
+	return options
+
+# Which preset the slot stands on, 0 to 2, or -1 when it was set by hand.
+func _preset(slot: int, round_id: int) -> int:
+	var options := _presets(slot,round_id)
+	var values: Array = next_tuning(slot)
+	var last := int(_chosen.get(slot,-1))
+	return last if last>=0 and options[last]==values else options.find(values)
+
+func next_preset(h: int) -> void:
+	if audience or _fusion()!=null: return
+	var slot := h*4+_own_pick(h)
+	if next_tuning(slot)==null: return
+	var next := (_preset(slot,own_chip(h))+1)%3
+	if _tune(slot,_presets(slot,own_chip(h))[next]): _chosen[slot] = next
+
+func _tune(slot: int, values: Array) -> bool:
+	if values!=next_tuning(slot):
+		if not takes_tune:
+			hud.notice(tr("This server keeps your loadout's bullets"),1.6)
+			return false
+		if not send_tune.is_valid() or not send_tune.call(slot,values): return false
+		_asked[slot] = {"values":values.duplicate(),"at":Time.get_ticks_usec()/1000000.0}
+	sound.play_cue("swap",0.5)
+	return true
 
 # This seat's own blade and scope selections: each hand's Kogetsu option (0 Senku or
 # an ordinary cut, -1 and 1 Genyo's bends), Scorpion form and pinned mark.
@@ -999,7 +1179,9 @@ func hound_lock(origin: Vector3, axis: Vector3, ctrl: bool, chests: Dictionary, 
 
 func _tuning(h: int) -> Array:
 	var hand: Array = latest.hands[h]
-	return hand[8] if hand.size()>8 and hand[8] is Array else []
+	var row: Array = hand[8] if hand.size()>8 and hand[8] is Array else []
+	# A held cube keeps what it was formed with, and the row names the next one's.
+	return _formed[h]+row.slice(5) if takes_tune and _formed.has(h) and row.size()>5 else row
 
 # weapons.rs fire: a fighter of another squad within the Hound's sense and cone; by
 # signature not one in Bagworm, by sight only one in the clear and, with an enemy under the
@@ -1281,12 +1463,17 @@ func _event(item: Array, now: float) -> void:
 			if not _own(owner) and round_id not in BLADES and rig:
 				# A witnessed cast drives the arm, as the owner's use count would.
 				seen_uses[owner][h] += 1
+				_witness_wait(owner,h,round_id,gun,pair,_light_time(born))
 		"form": cue = "cube_form"
 		"composite_ready": cue = "composite_ready"
 		# Frozen shooter_formation.gd::scatter: the pieces placed at the reticle.
 		"scatter": cue = "cube_scatter"
 		# The stroke's own report, named as frozen's cue (combat.gd, scorpion_mantis.gd).
 		"kogetsu","senku","genyo","scorpion","raygust","mantis": cue = kind
+		# A Mole Claw, where it runs, where its exit is fixed and where the blade comes out.
+		"claw_run": cue = "scorpion_step"
+		"claw_ring": cue = "scorpion_brace"
+		"claw_out": cue = "scorpion"
 		# A boost of either form, the shield's too, which shows no cut (melee.rs: a guard's stroke
 		# keeps none): its push is left out of the rig's stride as the blade's is (_fighter).
 		"thruster":
@@ -1305,7 +1492,7 @@ func _event(item: Array, now: float) -> void:
 				# A contact this seat saw on a fighter it cannot name gets no hit feedback, but frozen shows "MARKED"
 				# where the impact shows; the mark already shows that fighter to the squad (its radar), so it tells no more.
 				elif _own(owner) and target<0: _mark_attached(_mark_of(item))
-				elif _own(target): _hit_taken(rig.actor.pos if rig else Vector2(at.x,at.z))
+				elif _own(target): _hit_taken(rig.actor.pos if rig else Vector2(at.x,at.z),rig!=null)
 			cue = "blade_hit" if blade else "body"
 			_impact(item,at,born,"body",blade,role,owner)
 			var victim = _rig_of(int(item[7]))
@@ -1386,6 +1573,11 @@ func _event(item: Array, now: float) -> void:
 			if _own(owner):
 				var waiting: bool = latest.fx.any(func(pin: Array) -> bool: return pin[0]=="anchor" and int(pin[1])==seat)
 				hud.notice(tr("First anchor set  /  Place the other end" if waiting else "Wire linked"),1.6)
+		# The second point did not hold and the first is given up: shown, not said.
+		"web_snap":
+			if _own(owner):
+				if hud.message.text==tr("First anchor set  /  Place the other end"): hud.notice("",0.0)
+				hud.wire_snapped()
 		"shield_lower": cue = "shield_lower"
 		# Escudo raised, broken, or gone with what it stood on (frozen combat.gd).
 		"escudo","escudo_break","escudo_drop":
@@ -1442,9 +1634,10 @@ func _mark_attached(mark: int) -> void:
 	if mark > 0: hud.show_result("MARKED")
 
 # The side it came from: the attacker, if this seat sees one, or the side of the body it met.
-func _hit_taken(from: Vector2) -> void:
+func _hit_taken(from: Vector2, seen: bool) -> void:
 	sound.play_cue("incoming",0.91)
-	var toward := Vector2(owner_rig.actor.pos).direction_to(from)
+	# Of one it doesn't see it knows the side alone, whatever way it walks: a place far off on that side.
+	var toward := from-Vector2(owner_rig.actor.pos) if seen else Vector2(owner_rig.actor.pos).direction_to(from)*500.0
 	var front: Vector2 = owner_rig.actor.facing
 	hud.struck(Vector2(toward.dot(Vector2(-front.y,front.x)),-toward.dot(front)))
 
@@ -1514,6 +1707,7 @@ func draw(now: float) -> void:
 					# A trail from the worker is already in the world: without that word the original asks
 					# the launch for its muzzle, and the round is not drawn at all.
 					if item.size()>7 and int(item[7])==5: trail.launch = {"gun":"Grenade Gun","world_origin":true}
+				else: trail.weighted = item.size()>6 and int(item[6])==1  # Lead Bullet (weapons.rs)
 				if not flight.is_empty(): trail.launch = flight.launch
 				fx.append(trail)
 			"bank":
@@ -1601,9 +1795,58 @@ func draw(now: float) -> void:
 		if now>=float(cues[i].at):
 			sound.play_at(cues[i].kind,cues[i].get("pos",owner_rig.rig.root.global_position+Vector3.UP*1.16))
 			cues.remove_at(i)
+	var at := float(latest.tick)+(now-rounds_at)/TICK
 	var models := {seat:owner_rig.rig}
-	for id in rigs: models[id] = rigs[id].rig
+	_draw_forms(seat,owner_rig,at)
+	for id in rigs:
+		models[id] = rigs[id].rig
+		_draw_forms(id,rigs[id],at)
+	_draw_light(now)
+	claws.draw(claws_told(),int(latest.tick),at)
 	effects.draw_effects(fx,models,banks,planted)
+
+# A rival's claw keeps its hand from its blade on, once that is out or stopped: before, it can still be given up
+# and its hand is ready sooner. This seat's own hands follow its ring (_recovered).
+func _draw_light(now: float) -> void:
+	for row: Array in claw_rows:
+		if int(row[4])>=MoleClaw.OUT and int(row[7])<=int(latest.tick) and not _own(int(row[2])): light.rest(int(row[2]),int(row[3]),_light_time(clock_of(int(row[7]))),MoleClaw.RECOVERY)
+	if audience: now = int(latest.tick)*TICK+now-rounds_at
+	light.show(seat,owner_rig,now,int(latest.tick))
+	for id: int in rigs: light.show(id,rigs[id],now,int(latest.tick))
+
+# A recording can be held, so its openings run on its own ticks and not on this machine's clock.
+func _light_time(at: float) -> float:
+	return int(latest.tick)*TICK+at-received_at if audience else at
+
+# What a witnessed shot tells of the hand that fired it: its weapon's own wait, as anyone can know it.
+func _witness_wait(id: int, h: int, round_id: int, gun: String, pair: Array, born: float) -> void:
+	var recipe := pair.filter(func(chip: int) -> bool: return chip>0).map(func(chip: int) -> String: return CHIPS[chip])
+	if gun!="":
+		light.rest(id,h,born,_gun_recovery(gun,round_id,recipe if recipe.size()==2 else []))
+		return
+	var wait := float(RIFLE_RECOVERY.get(round_id,CUBE_RECOVERY.get(round_id,0.0)))
+	for chip: int in pair: wait = maxf(wait,float(CUBE_RECOVERY.get(chip,0.0)))
+	# A composite takes both hands.
+	for hand: int in ([0,1] if recipe.size()==2 else [h]): light.rest(id,hand,born,wait)
+
+# What 0.2.0's Scorpion adds to a posed rig: its other blades and the covers. A Scorpion that covers a wound or
+# runs as a claw is not in the hand.
+func _draw_forms(id: int, rig, at: float) -> void:
+	var casts: Variant = rig.actor.get("scorpion_casts")
+	var cover: Dictionary = covers.get(id,MoleClaw.NONE)
+	var hands := int(cover.get("hands",0))
+	for row: Array in claws_told():
+		if int(row[2])==id and int(row[3]) in [0,1]: hands |= 1<<int(row[3])
+	for h in 2:
+		if hands & (1<<h): rig.rig.scorpions[h].hide()
+	if not forms.has(id):
+		if (casts==null or (casts[0]==null and casts[1]==null)) and cover.is_empty(): return
+		forms[id] = Forms.new(rig.rig)
+	for h in 2:
+		var cut: Variant = casts[h] if casts!=null else null
+		if cut==null: forms[id].still(h)
+		else: forms[id].cut(h,cut,Vector3(rig.actor.pos.x,float(rig.actor.elevation)+1.16-rig.muzzle_drop(),rig.actor.pos.y),(at-float(cut[0]))*TICK)
+	forms[id].dress(cover.get("parts",MoleClaw.NONE),at)
 
 # One frame of every effect any Trigger can draw, in front of the owner and behind the
 # transfer panel: this renderer builds a program at its first draw, which stalls both seats
@@ -1673,6 +1916,7 @@ func warm(now: float) -> bool:
 		guide.course.surface_add_vertex(at+corner)
 	guide.course.surface_end()
 	guide.show()
+	claws.warm(at)
 	return false
 
 func clear() -> void:
@@ -1680,6 +1924,7 @@ func clear() -> void:
 	for veil in _veils: veil.node.queue_free()
 	_veils.clear()
 	guide.hide()
+	claws.rewind()
 
 func _fixed_selected(h: int) -> bool:
 	if own_chip(h)!=SHIELD: return false
@@ -1981,14 +2226,21 @@ func _hud_state() -> Dictionary:
 	var wounds: Array = latest.trion.slice(4) if latest.trion.size()>6 else [0,0,0]
 	# The ticks before the Shield may rise again (frozen main.gd:1556 `guard_delay`), at 60 Hz.
 	var guard_delay := float(latest.trion[7])/60.0 if latest.trion.size()>7 else 0.0
-	return {"display_name":call_sign,"pending":float(wounds[0])/1000.0,"wounded":float(wounds[1])/1000.0,"wound_total":float(wounds[2])/1000.0,
+	var recovery := [0,1].map(_recovered)
+	var fusion: Variant = _fusion_state()
+	_mixed = maxf(CUBE_RECOVERY[fusion.first],CUBE_RECOVERY[fusion.second]) if fusion!=null else 0.0
+	for h in 2:
+		# Lead Bullet and Starmaker wait with the hand whose rounds they join.
+		if CHIPS[own_chip(h)] in ["Lead Bullet","Starmaker"] and own_chip(1-h) in SHOOTER_ROUNDS: recovery[h] = recovery[1-h]
+	return {"display_name":call_sign,"tuned":[0,1].map(_tuned),"recovery":recovery,"pending":float(wounds[0])/1000.0,"wounded":float(wounds[1])/1000.0,"wound_total":float(wounds[2])/1000.0,
 		"lost":actor.lost_limbs,"supports":actor.get("scorpion_supports",{}),"rolls":actor.get("scorpion_rolls",false),
 		"standing":actor.get("alive",true),"alt":[0,1].map(func(h: int) -> bool: return hand_held[h] and hand_alt[h]),
 		"swimming":actor.get("swimming",false),"skill":int(fitting.get("stats",{}).get("skill",6)),
 		"genyo":[0,1].map(func(h: int) -> bool: return "Genyo" in fitting[_role(h,fitting.main_on_left)]),
 		"senku":[0,1].map(func(h: int) -> bool: return "Senku" in fitting[_role(h,fitting.main_on_left)]),
 		"bends":body[7] if body != null and body.size()>8 else [0,0],
-		"blade_forms":body[8] if body != null and body.size()>8 else [0,0],
+		"blade_forms":_shown_forms(body[8] if body != null and body.size()>8 else [0,0]),
+		"mole_claw":mole_claw,"claw_ready":[0,1].map(func(h: int) -> bool: return actor.get("grounded",true) and not actor.get("swimming",false) and can_claw(h)),"covers":[covering(0),covering(1)],"claws":[_clawing(0),_clawing(1)],"leaking":actor.get("leaking",false),
 		"guard_wide":wide,"guard_ally":ally,
 		"holding_guard":[0,1].any(func(h: int) -> bool: return hand_held[h] and own_chip(h)==SHIELD),
 		"trion_points":float(latest.trion[0])/1000.0,"trion_available":float(latest.trion[1])/1000.0,
@@ -1997,8 +2249,90 @@ func _hud_state() -> Dictionary:
 		"ray":body[6] if body != null and body.size()>6 else [0,0],
 		"guard_charge":float(latest.trion[2])/1000.0,"guard_broken":int(latest.trion[3])==1,
 		"guard_delay":guard_delay,"held_pieces":held,
-		"main_on_left":fitting.main_on_left,"selected":picks,"slots":slots,"fusion":_fusion_state(),
+		"main_on_left":fitting.main_on_left,"selected":picks,"slots":slots,"fusion":fusion,
 		"prepared":prepared,"waves":waves,"formations":formations,"scope_hand":scope_hand()}
+
+# With the aim picking the shape, one that a single view tells would only flicker beside the crosshair.
+func _shown_forms(told: Array) -> Array:
+	if not mole_claw: return told
+	for h in 2:
+		if int(told[h])==int(steady_forms[h]): _forms_left[h] = -1
+		elif _forms_left[h]<0: _forms_left[h] = int(latest.tick)
+		elif int(latest.tick)!=_forms_left[h]:
+			steady_forms[h] = int(told[h])
+			_forms_left[h] = -1
+	return steady_forms
+
+# A Shooter hand's next cube for its picture: its values, and which preset they are.
+func _tuned(h: int) -> Variant:
+	if not can_tune(h): return null
+	var slot := h*4+_own_pick(h)
+	var values: Variant = next_tuning(slot)
+	if values==null: return null
+	return {"shares":Vector3i(values[0],values[1],values[2]),"pieces":values[3],"tracking":values[4],"preset":_preset(slot,own_chip(h))+1}
+
+# How far a hand is through the wait of its last use, 1 when it may act. The server alone knows
+# the exact tick; this repeats its times from the uses it confirms, and from a press until then.
+func _recovered(h: int) -> float:
+	var now := Time.get_ticks_usec()/1000000.0
+	var uses := int(latest.hands[h][2])
+	var guess: Dictionary = predicted.get(h,{})
+	var ahead: bool = not guess.is_empty() and int(guess.uses)>uses and now-float(guess.at)<0.5
+	if ahead: uses = int(guess.uses)
+	var cut: Variant = latest.hands[h][4]
+	if not ahead and own_chip(h) in BLADES and cut is Array and cut.size()>7:
+		# The stroke's own row names its start and its kind.
+		recovering[h] = Vector2(clock_of(int(cut[0])),_recovery(h,cut))
+	elif _uses_shown[h]>=0 and uses>_uses_shown[h]:
+		var wait := maxf(_recovery(h,null),_mixed)
+		# A gun's stream would only make the ring flicker.
+		recovering[h] = Vector2(float(guess.at) if ahead else received_at,wait) if wait>=0.25 else Vector2.ZERO
+	elif uses<_uses_shown[h]: recovering[h] = Vector2.ZERO # The worker took no such use.
+	_uses_shown[h] = uses
+	# A claw's hand waits from its blade on, or a moment after one that was given up.
+	var claw: Variant = _own_claw(h)
+	if claw!=null:
+		claw_ends[h] = int(claw[7])
+		recovering[h] = Vector2(clock_of(int(claw[7])) if int(claw[7])>0 else now,MoleClaw.RECOVERY)
+	elif claw_ends[h]>=0:
+		if claw_ends[h]==0 or claw_ends[h]>int(latest.tick): recovering[h] = Vector2(clock_of(int(latest.tick)-3),MoleClaw.CANCELLED)
+		claw_ends[h] = -1
+	if own_chip(h)==SCORPION and not ahead: _heed_ready(h,now)
+	var last: Vector2 = recovering[h]
+	if own_chip(h) in BLADES: light.stroke(seat,h,last.x,last.y,int(cut[6]) if cut is Array and cut.size()>7 else 0)
+	else: light.rest(seat,h,last.x,last.y)
+	return clampf((now-last.x)/last.y,0.0,1.0) if last.y>0.0 else 1.0
+
+# The worker's own word on when a Scorpion hand is ready, over what its uses let expect: a claw given up, or a blade
+# broken on a guard. A view's effects can come in parts, so one that lies ahead holds a little longer.
+func _heed_ready(h: int, now: float) -> void:
+	var ready: int = readies[h]
+	if ready==0: return
+	var age := int(latest.tick)-readies_told
+	if age<0 or age>3 or (age>0 and ready<=int(latest.tick)): return
+	var ends := clock_of(ready)
+	var last: Vector2 = recovering[h]
+	if ends<=now: recovering[h] = Vector2.ZERO
+	elif last.x>=ends or last.x+last.y<=now: recovering[h] = Vector2(now,ends-now)
+	else: recovering[h].y = ends-last.x
+
+func _clawing(h: int) -> bool:
+	return claws.own.has(h) or _own_claw(h)!=null
+
+func _recovery(h: int, cut: Variant) -> float:
+	var chip := own_chip(h)
+	var gun := _own_form(h,_own_pick(h))
+	if gun>0:
+		var recipes: Array = fitting.get("gun_recipes",[[],[]])
+		return _gun_recovery(FORMS[gun],chip,recipes[h] if h<recipes.size() else [])
+	if cut is Array: return _cut_wait(cut)
+	if chip==KOGETSU: return BLADE_RECOVERY[0]
+	return float(CUBE_RECOVERY.get(chip,RIFLE_RECOVERY.get(chip,0.0)))
+
+static func _cut_wait(cut: Array) -> float:
+	var move := int(cut[6])
+	if move==3 and int(cut[7])>=10: return 0.49
+	return float(CUT_RECOVERY.get(move,BLADE_RECOVERY[clampi(int(cut[1]),0,2)]))
 
 func _fusion_state() -> Variant:
 	var item: Variant = _fusion()
@@ -2067,7 +2401,8 @@ func _choice_notices() -> void:
 			if int(now.bend[h])!=int(shown_choices.bend[h]) and own_chip(h)==KOGETSU:
 				hud.notice(tr("%s Kogetsu · %s")%[side,tr(["Genyo L","Senku","Genyo R"][clampi(int(now.bend[h]),-1,1)+1])],1.6)
 				sound.play_cue("swap",0.5)
-			if int(now.form[h])!=int(shown_choices.form[h]) and own_chip(h)==SCORPION:
+			# With 0.2.0's Scorpion the aim picks the shape, and the crosshair tells it.
+			if not mole_claw and int(now.form[h])!=int(shown_choices.form[h]) and own_chip(h)==SCORPION:
 				# Frozen main.gd:730: the Scorpion's Straight has its own word in Japanese.
 				var form := clampi(int(now.form[h]),0,2)
 				hud.notice(tr("%s Scorpion · %s")%[side,tr("Straight","scorpion") if form==0 else tr(["Straight","Split","Fan"][form])],1.6)
@@ -2090,6 +2425,7 @@ func _choice_notices() -> void:
 func stage_owner(frame: Dictionary) -> void:
 	var saved = latest
 	latest = frame
+	_note_tunings(received_at)
 	_dress(owner_rig,frame.hands,fitting.main_on_left)
 	var state := _hud_state()
 	_composite_hud(state)
@@ -2098,21 +2434,32 @@ func stage_owner(frame: Dictionary) -> void:
 
 func _read_hud() -> void:
 	_choice_notices()
+	_note_tunings(Time.get_ticks_usec()/1000000.0)
 	var state := _hud_state()
 	_composite_hud(state)
 	if not switching.has(hud.tuning_hand): hud.check_tuning(state,state.selected)
 	hud.read_state(state,0,japanese,FORMS,CHIPS)
 
-# Frozen main.gd::_toggle_shooter_adjustment: Ctrl+Z or Ctrl+C on a loose Shooter hand.
-func toggle_panel(h: int) -> void:
+# Ctrl+Z or Ctrl+C held on a loose Shooter hand: its triangle.
+func open_panel(h: int) -> void:
 	if latest == null or audience: return
 	var state := _hud_state()
 	state.selected[h] = _own_pick(h)
-	if hud.toggle_tuning(state,state.selected,h): sound.play_cue("swap",0.5)
+	if state.tuned[h]!=null and hud.open_tuning(state,state.selected,h): sound.play_cue("swap",0.5)
+
+func close_panel(apply: bool) -> void:
+	var h := panel_hand()
+	if h<0: return
+	hud.close_tuning()
+	if not apply: return
+	var slot := h*4+_own_pick(h)
+	var values := [hud.editor.shares.x,hud.editor.shares.y,hud.editor.shares.z,hud.editor.pieces,next_tuning(slot)[4]]
+	if values==next_tuning(slot): return
+	if _tune(slot,values): _chosen.erase(slot)
 
 func panel_hand() -> int:
 	return int(hud.tuning_hand) if latest != null and not audience else -1
 
-# The key was sent: frozen's "swap" cue for the keys that always change a value.
+# The key was sent: frozen's "swap" cue, but not for a scatter, which needs a formed cube.
 func panel_pressed(index: int) -> void:
 	if index!=4: sound.play_cue("swap",0.42)

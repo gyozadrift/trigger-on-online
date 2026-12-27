@@ -5,7 +5,10 @@ const BASE := Vector2(1280,720)
 const SHOTGUN := 3  # city_arms.gd FORMS.
 const MINT := Color("#78e9be")  # Frozen ui.gd MINT.
 const FULL_ATTACK_RECOVERY := 0.85  # Frozen combat.gd:66: the Shield's wait the bar refills over.
+const GUARD_RETURN := 0.39  # rig.rs::recover: the charge at which a broken guard may rise again.
 const Radar := preload("res://client/city_radar.gd")
+const ShooterDot := preload("res://client/shooter_dot.gd")
+const HandSign := preload("res://client/hand_sign.gd")
 const Reticle := preload("res://client/fitting_reticle.gd")
 var radar:Radar
 var team_color:Color
@@ -35,6 +38,12 @@ var locked := false:
 		if locked==value: return
 		locked = value
 		queue_redraw()
+# Beside the crosshair, for the left and the right hand: how many blades its long Scorpion would have (0: one).
+var blade_lines := Vector2i.ZERO:
+	set(value):
+		if blade_lines==value: return
+		blade_lines = value
+		queue_redraw()
 var crosshair := false:
 	set(value):
 		if crosshair == value: return
@@ -49,12 +58,19 @@ var practice := false
 var tuning_hand := -1
 var tuning_pick := -1
 var tuning_round := -1
+var editor:ShooterDot # The open hand's triangle.
 # Frozen reticle.gd: what a shot met, the hit's four marks, and the side a hit came from.
 var result_text := ""
 var result_time := 0.0
 var flash := 0.0
-var hurt := 0.0
-var bearing := 0.0
+const SNAP := 0.55
+var snap := 0.0 # What is left of a wire snapping at the crosshair.
+var arcs := preload("res://client/hit_arcs.gd").new()
+var bars := preload("res://client/wear_bars.gd").new()
+var hurt: float:
+	get: return 0.0 if arcs.arcs.is_empty() else arcs.GONE-float(arcs.arcs.back().age)
+var bearing: float:
+	get: return 0.0 if arcs.arcs.is_empty() else arcs.bearing(arcs.arcs.back())
 # "", "swim", "ice" (swimming on a frozen river), "dive" or "under" (diving beneath whole ice).
 var water := ""
 # Paused, the HUD goes as frozen's goes with its match
@@ -68,6 +84,8 @@ var paused := false:
 		if paused==value: return
 		paused = value
 		if paused: clear_results()
+		arcs.visible = not paused
+		bars.visible = not paused
 		if not stage: return
 		stage.visible = not paused
 		clock_layer.visible = paused
@@ -92,21 +110,22 @@ func close_tuning() -> void:
 	tuning_hand = -1
 	tuning_pick = -1
 	tuning_round = -1
-	if widgets.has("shooter_panel"): widgets.shooter_panel.hide()
+	if widgets.has("tuning_panel"): widgets.tuning_panel.hide()
 
 func check_tuning(state:Dictionary, picks:Array) -> void:
 	if tuning_hand<0: return
 	if loose_round(state,picks,tuning_hand)!=tuning_round or int(picks[tuning_hand])!=tuning_pick or state.get("fusion")!=null:
 		close_tuning()
 
-func toggle_tuning(state:Dictionary, picks:Array, h:int) -> bool:
+func open_tuning(state:Dictionary, picks:Array, h:int) -> bool:
 	var chip := loose_round(state,picks,h)
-	if chip<0 or state.get("fusion")!=null or not widgets.has("shooter_value_8"): return false
-	if tuning_hand==h: close_tuning()
-	else:
-		tuning_hand = h
-		tuning_pick = int(picks[h])
-		tuning_round = chip
+	if chip<0 or state.get("fusion")!=null or not widgets.has("tuning_panel"): return false
+	tuning_hand = h
+	tuning_pick = int(picks[h])
+	tuning_round = chip
+	editor.shares = state.tuned[h].shares
+	editor.pieces = state.tuned[h].pieces
+	editor.held = Vector2.INF
 	return true
 
 func _ready() -> void:
@@ -114,6 +133,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_fit)
+	add_child(bars)
+	add_child(arcs)
 	timer = Timer.new()
 	add_child(timer)
 	timer.one_shot = true
@@ -129,6 +150,13 @@ func show_result(result: String) -> void:
 	set_process(true)
 	queue_redraw()
 
+# Spider: the second point did not hold.
+func wire_snapped() -> void:
+	if paused: return
+	snap = SNAP
+	set_process(true)
+	queue_redraw()
+
 func show_unaided(rings: Array[PackedVector2Array], blocked: Array) -> void:
 	if rings==unaided_rings and blocked==rifle_blocked: return
 	unaided_rings = rings
@@ -137,22 +165,21 @@ func show_unaided(rings: Array[PackedVector2Array], blocked: Array) -> void:
 
 func struck(relative: Vector2) -> void:
 	if paused: return
-	bearing = relative.angle()
-	hurt = 0.48
-	set_process(true)
-	queue_redraw()
+	arcs.struck(relative)
 
 func clear_results() -> void:
 	result_time = 0.0
 	flash = 0.0
-	hurt = 0.0
+	snap = 0.0
+	arcs.clear()
+	bars.clear()
 	queue_redraw()
 
 func _process(dt:float) -> void:
 	result_time = maxf(0.0,result_time-dt)
 	flash = maxf(0.0,flash-dt)
-	hurt = maxf(0.0,hurt-dt)
-	if result_time==0.0 and flash==0.0 and hurt==0.0: set_process(false)
+	snap = maxf(0.0,snap-dt)
+	if result_time==0.0 and flash==0.0 and snap==0.0: set_process(false)
 	queue_redraw()
 
 func _draw() -> void:
@@ -161,13 +188,11 @@ func _draw() -> void:
 	var unit := maxf(1.0,size.y/BASE.y)
 	# Frozen reticle.gd:225-236 draws the rifles' brackets under the rest.
 	if crosshair: Reticle.draw_strokes(self,Reticle.bracket_strokes(unaided_rings,rifle_blocked,to_local,unit))
-	if hurt>0.0:
-		var alpha := minf(1.0,hurt*6.0)
-		draw_arc(center,31.0*unit,bearing-0.42,bearing+0.42,14,Color(0.12,0.09,0.10,alpha),5.5*unit,true)
-		draw_arc(center,31.0*unit,bearing-0.42,bearing+0.42,14,Color(1.0,0.52,0.36,alpha),3.2*unit,true)
 	# Frozen reticle.gd draws a hit's marks over the lock's arcs they cross.
 	if crosshair: Reticle.draw_strokes(self,Reticle.crosshair_strokes(center,unit,obstructed,locked))
+	if crosshair and blade_lines!=Vector2i.ZERO: Reticle.draw_strokes(self,shape_strokes(center,unit,blade_lines))
 	if flash>0.0: Reticle.draw_strokes(self,Reticle.hit_strokes(center,unit))
+	if snap>0.0: Reticle.draw_strokes(self,snap_strokes(center,unit,1.0-snap/SNAP))
 	if result_time<=0.0: return
 	var color := Color("#a6ffce")
 	if result_text.begins_with("GUARD") or result_text=="BLOCKED": color = Color("#ffd28b")
@@ -179,6 +204,32 @@ func _draw() -> void:
 	draw_string_outline(get_theme_default_font(),Vector2(-105,42),label,HORIZONTAL_ALIGNMENT_CENTER,210,15,4,Color(0.035,0.07,0.10,color.a))
 	draw_string(get_theme_default_font(),Vector2(-105,42),label,HORIZONTAL_ALIGNMENT_CENTER,210,15,color)
 	draw_set_transform(Vector2.ZERO)
+
+# A wire through the crosshair parts in the middle, and each half springs back to its own pin. `t`: 0 to 1.
+static func snap_strokes(center: Vector2, unit: float, t: float) -> Array:
+	var strokes := []
+	var back := ease(clampf((t-0.18)/0.42,0.0,1.0),0.4)
+	var ink := 1.0-smoothstep(0.65,1.0,t)
+	for side: float in [-1.0,1.0]:
+		var pin := center+Vector2(52.0*side,0)*unit
+		var tip := center+Vector2(lerpf(0.0,40.0,back)*side,20.0*back)*unit
+		var bend := pin.lerp(tip,0.5)+Vector2(9.0*side*back,6.0*back)*unit
+		var half := PackedVector2Array()
+		for i in 9: half.append(pin.lerp(bend,i/8.0).lerp(bend.lerp(tip,i/8.0),i/8.0))
+		for pass_ink: Array in [[Color("#172431",ink),5.6],[Color("#ff7c70",ink),3.0]]:
+			strokes.append(["polyline",half,pass_ink[0],pass_ink[1]*unit])
+			strokes.append(["line",pin-Vector2(0,6.0)*unit,pin+Vector2(0,6.0)*unit,pass_ink[0],pass_ink[1]*unit])
+	return strokes
+
+# Short lines, each hand's on its own side, outside the crosshair and a lock's arcs.
+static func shape_strokes(center: Vector2, unit: float, lines: Vector2i) -> Array:
+	var strokes := []
+	for h in 2:
+		for i in lines[h]:
+			var at := center+Vector2((18.0+4.5*i)*(-1.0 if h==0 else 1.0),0)*unit
+			for pass_ink: Array in [[Color("#172431"),3.2],[Color("#fffbc4"),1.6]]:
+				strokes.append(["line",at-Vector2(0,4.0)*unit,at+Vector2(0,4.0)*unit,pass_ink[0],pass_ink[1]*unit])
+	return strokes
 
 func crosshair_at() -> Vector2:
 	if not crosshair or not aim_screen.is_finite(): return size*0.5
@@ -259,6 +310,7 @@ func bind_stage(packed:PackedScene, names:PackedStringArray, squad:int, sizes:Ar
 	for label in hands:
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_build_hands()
 	# The clock's box: the smallest panel behind the time and what lies on it. Practice has none.
 	if widgets.has("clock"):
 		var panel: ColorRect = null
@@ -275,6 +327,72 @@ func bind_stage(packed:PackedScene, names:PackedStringArray, squad:int, sizes:Ar
 	add_child(clock_layer)
 	_fit()
 	return true
+
+# The bottom bar's hands: a sign at the left of each, its name and state beside it, and for a
+# Shooter the small picture of its bullets. Then the panel its triangle opens in.
+func _build_hands() -> void:
+	for h in 2:
+		var bank := "main" if h==0 else "sub"
+		var x := 36.0+180.0*h
+		var hand := HandSign.new()
+		var dot := ShooterDot.new()
+		dot.small = true
+		for item: Control in [hand,dot]:
+			stage.add_child(item)
+			item.position = Vector2(x,655)
+			item.hide()
+		hand.size = Vector2(40,40)
+		dot.size = Vector2(171,40)
+		widgets[bank+"_sign"] = hand
+		widgets[bank+"_dot"] = dot
+		hands[h].position.y = 649
+		hands[h].size = Vector2(122,22)
+		var preset := _copy("main_label",stage,Rect2(x+50,670,90,17),13)
+		widgets[bank+"_preset"] = preset
+		if not widgets.has(bank+"_reserve"): continue
+		var reserve:Label = widgets[bank+"_reserve"]
+		reserve.add_theme_font_size_override("font_size",13)
+		reserve.position.y = 669
+		reserve.size.y = 17
+		for suffix in ["_track","_charge"]: widgets[bank+suffix].position.y = 695
+	if not widgets.has("shooter_title"): return
+	var panel := ColorRect.new()
+	panel.color = ShooterDot.PANEL
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage.add_child(panel)
+	panel.position = Vector2(413,485)
+	panel.size = Vector2(428,214)
+	panel.hide()
+	editor = ShooterDot.new()
+	panel.add_child(editor)
+	editor.position = Vector2(0,32)
+	editor.size = Vector2(428,150)
+	editor.font = widgets.main.get_theme_font("font")
+	widgets.tuning_panel = panel
+	widgets.tuning_title = _copy("shooter_title",panel,Rect2(14,4,250,26),18)
+	widgets.tuning_preset = _copy("shooter_title",panel,Rect2(264,4,150,26),18)
+	widgets.tuning_preset.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	widgets.tuning_keys = _copy("shooter_keys",panel,Rect2(14,184,400,26),15)
+
+func _copy(key:String, parent:Control, box:Rect2, px:int) -> Label:
+	var label:Label = widgets[key].duplicate()
+	label.remove_meta("field_readout")
+	label.text = ""
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.add_theme_font_size_override("font_size",px)
+	parent.add_child(label)
+	label.position = box.position
+	label.size = box.size
+	label.show()
+	return label
+
+# A long Trigger name takes a smaller size rather than losing its end.
+func _fit_name(label:Label) -> void:
+	var text := label.atr(label.text) if label.can_auto_translate() else label.text
+	var font := label.get_theme_font("font")
+	var px := 17
+	while px>12 and font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>label.size.x: px -= 1
+	if label.get_theme_font_size("font_size")!=px: label.add_theme_font_size_override("font_size",px)
 
 # `over`: what the shell draws over the field. Its opaque panels lie over the paused clock, so the
 # layer ends where the first of them begins over the box; the dims are translucent and stay under.
@@ -307,6 +425,9 @@ var report_tick := -1000
 var report_pos := Vector2.INF
 var guide_tick := -1000
 var guide := PackedVector2Array()
+var guess := false  # The guide shows where the Operator expects a rival, not where to look.
+var scan_ask := 0  # Until this tick the Operator's request for a scan stands.
+var mark_seen := false
 
 func warning(event: Dictionary) -> void:
 	operator.comms.push_front(operator.event(event))
@@ -320,8 +441,12 @@ func read_reports(tick: int) -> void:
 		radar.queue_redraw()
 	_point_cue(widgets.report_bearing,mark,false)
 	if tick-guide_tick>=240: guide.clear()
-	if radar.guide != guide:
+	if radar.guide != guide or radar.guess != guess:
 		radar.guide = guide.duplicate()
+		radar.guess = guess
+		var tint: Color = radar.RIVAL if guess else operator.GUIDE
+		widgets.guide.get_node("Arrow").color = tint
+		widgets.guide.get_node("Caption").add_theme_color_override("font_color",tint)
 		radar.queue_redraw()
 	_point_cue(widgets.guide,guide[1] if not guide.is_empty() else Vector2.INF,true)
 	var report:Rect2=widgets.report_bearing.get_rect()
@@ -338,6 +463,14 @@ func read_reports(tick: int) -> void:
 		radio.size.y=radio.get_minimum_size().y
 		widgets.radio_panel.size.y=radio.size.y+6.0
 
+# `key`: what answers a request for a scan.
+func read_signs(tick: int, key: String) -> void:
+	var asked := key if tick<scan_ask else ""
+	if radar.asked==asked and radar.mark_seen==mark_seen: return
+	radar.asked = asked
+	radar.mark_seen = mark_seen
+	radar.queue_redraw()
+
 func _point_cue(cue:Panel, mark:Vector2, guiding:bool) -> void:
 	cue.visible=mark.is_finite()
 	if not cue.visible: return
@@ -350,7 +483,9 @@ func _point_cue(cue:Panel, mark:Vector2, guiding:bool) -> void:
 	arrow.visible=not nearby
 	arrow.rotation=angle
 	var hour:=posmod(roundi(angle*12.0/TAU)-1,12)+1
-	if guiding:
+	if guiding and guess:
+		label.text=tr("Expected") if nearby else tr("Expected · %d o'clock")%hour
+	elif guiding:
 		label.text=tr("Guide point") if nearby else tr("Guide · %d o'clock")%hour
 	else:
 		label.text=tr("Reported area") if nearby else tr("Report · %d o'clock")%hour
@@ -379,57 +514,47 @@ func notice(text:String, seconds := .70) -> void:
 	if message.visible: timer.start(seconds)
 	else: timer.stop()
 
+# The preset's number, when the bullets are one, and what the split is best at.
+func _preset_name(tuned:Dictionary) -> String:
+	var name := tr(ShooterDot.caption(tuned.shares),"bullets")
+	return "%d %s"%[int(tuned.preset),name] if int(tuned.preset)>0 else name
+
 func _read_shooter(state:Dictionary, rounds:Array) -> void:
-	if not widgets.has("shooter_panel"): return
+	if not widgets.has("tuning_panel"): return
 	var panel:Control = widgets.shooter_panel
 	panel.hide()
-	if not widgets.has("shooter_value_8") or state.get("fusion")!=null: return
+	var editing: bool = tuning_hand in [0,1] and state.get("fusion")==null
+	widgets.tuning_panel.visible = editing
+	if state.get("fusion")!=null: return
 	var picks:Array = state.get("selected",[])
 	var chips := [loose_round(state,picks,0),loose_round(state,picks,1)]
-	var editing := tuning_hand in [0,1]
-	var h := tuning_hand if editing else (0 if chips[0]>=0 else 1)
-	var chip:int = chips[h]
-	if chip not in range(rounds.size()): return
-	if editing and (tuning_pick!=int(picks[h]) or tuning_round!=chip): return
-	var side := "Left" if h==0 else "Right"
-	var chord := "Ctrl+Z" if h==0 else "Ctrl+C"
-	var hint := "Ctrl+Z  Left   Ctrl+C  Right" if chips[0]>=0 and chips[1]>=0 else chord+"  "+tr(side)
-	if not editing and not details: return
-	var title:Label = widgets.shooter_title
-	var keys:Label = widgets.shooter_keys
-	title.text = "%s · %s"%[tr(side.to_upper()),tr(str(rounds[chip]))] if editing else tr("Adjust bullets")
-	title.size.x = 206 if editing else 126
-	keys.position.x = 220 if editing else 143
-	keys.size.x = 123 if editing else 200
-	keys.text = tr("%s  Done")%chord if editing else hint
-	title.show()
-	keys.show()
-	widgets.shooter_grid.visible = editing
-	var footer:Label = widgets.shooter_footer
-	footer.visible = editing
 	if editing:
-		footer.position.y = 187
-		var slot:Dictionary = state.slots[h*4+int(picks[h])]
-		var formed:bool = state.prepared[h]
-		footer.text = "Ctrl lowers values   ·   %s %s"%["LMB" if h==0 else "RMB","fire" if formed else "form"]
-		var placed := false
-		for piece:Dictionary in state.formations:
-			if int(piece.get("hand",-1))==h and piece.get("scattered",false): placed=true
-		var values:Array = [str(int(slot.shares[0])),str(int(slot.shares[1])),str(int(slot.shares[2])),str(int(slot.pieces)),
-			("Placed" if placed else "At aim") if formed else "Form first","Waves" if state.waves[h] else "Together",
-			"%d/4"%int(slot.tracking),str(slot.get("path_name",int(slot.path)+1)) if chip==2 else ["Seek","Late seek","Straight","Arc"][int(slot.pattern)],"4 / 4 / 4"]
-		for i in 9:
-			var value:Label = widgets["shooter_value_%d"%i]
-			value.get_parent().visible = i not in [6,7] or (str(rounds[chip])=="Hound" or (i==7 and str(rounds[chip])=="Viper"))
-			if i==7:
-				var caption := value.get_parent().get_child(1) as Label
-				caption.text = "Path" if str(rounds[chip])=="Viper" else "Pattern"
-			value.text = values[i]
-			value.show()
-	if not panel.has_meta("field_bottom"): panel.set_meta("field_bottom",panel.position.y+panel.size.y)
-	panel.size.y = 214 if editing else 34
-	panel.position.y = float(panel.get_meta("field_bottom"))-panel.size.y
+		_read_tuning(state,rounds)
+		return
+	if chips==[-1,-1] or not details: return
+	widgets.shooter_title.text = tr("Adjust bullets")
+	widgets.shooter_title.size.x = 126
+	widgets.shooter_keys.position.x = 143
+	widgets.shooter_keys.size.x = 200
+	widgets.shooter_keys.text = "Ctrl+Z  %s   Ctrl+C  %s"%[tr("Left"),tr("Right")] if chips[0]>=0 and chips[1]>=0 \
+		else ("Ctrl+Z  "+tr("Left") if chips[0]>=0 else "Ctrl+C  "+tr("Right"))
+	widgets.shooter_title.show()
+	widgets.shooter_keys.show()
+	widgets.shooter_grid.hide()
+	widgets.shooter_footer.hide()
 	panel.show()
+
+func _read_tuning(state:Dictionary, rounds:Array) -> void:
+	var h := tuning_hand
+	widgets.tuning_title.text = "%s · %s"%[tr("LEFT" if h==0 else "RIGHT"),tr(str(rounds[tuning_round]))]
+	var tuned:Variant = state.get("tuned",[null,null])[h]
+	var kept: bool = tuned!=null and tuned.shares==editor.shares and tuned.pieces==editor.pieces
+	widgets.tuning_preset.text = _preset_name({"shares":editor.shares,"preset":tuned.preset if kept else 0})
+	var placed := false
+	for piece:Dictionary in state.formations:
+		if int(piece.get("hand",-1))==h and piece.get("scattered",false): placed = true
+	var scatter := ("Placed" if placed else "At aim") if state.prepared[h] else "Form first"
+	widgets.tuning_keys.text = "G  %s     H  %s     %s  1 / 8 / 27"%[tr(scatter),tr("Waves" if state.waves[h] else "Together"),tr("Wheel")]
 
 # Frozen ui.gd::update_hud: the composite panel above the Shooter panel.
 func _read_composite(state:Dictionary) -> void:
@@ -517,10 +642,10 @@ func _hint(state:Dictionary, rounds:Array) -> String:
 		hint = tr("%s  Fixed    Ctrl+%s  Shape")%[keys,keys]
 	if "Shotgun" in guns: hint = tr("Ctrl+click  Wide spread")
 	elif guns!=["",""]: hint = tr("Q/E  Cycle trigger   Esc  Menu")
-	# Frozen ui.gd:2302-2303: while a Shooter's panel is open, Q/E and the menu; no blade or
-	# scope line replaces it, though a broken guard still does.
+	# While a Shooter's triangle is open, how it closes; no blade or scope line replaces it,
+	# though a broken guard still does.
 	var adjusting := tuning_hand>=0
-	if adjusting: hint = tr("Q/E  Cycle trigger   Esc  Menu")
+	if adjusting: hint = tr("Let go  Apply   Esc  Cancel")
 	var genyo: Array = state.get("genyo",[false,false])
 	var bends := [genyo[0] and chips[0]=="Kogetsu",genyo[1] and chips[1]=="Kogetsu"]
 	if not adjusting and (bends[0] or bends[1]):
@@ -531,7 +656,23 @@ func _hint(state:Dictionary, rounds:Array) -> String:
 		var lost: Dictionary = state.get("lost",{})
 		var legs := int(lost.has("left_leg"))+int(lost.has("right_leg"))
 		var supports: Dictionary = state.get("supports",{})
-		if legs==0:
+		var covers: Array = state.get("covers",[false,false])
+		var claws: Array = state.get("claws",[false,false])
+		var covered := [0,1].map(func(h: int) -> bool: return chips[h]=="Scorpion" and covers[h])
+		var free := [0,1].map(func(h: int) -> bool: return chips[h]=="Scorpion" and not covers[h] and not claws[h])
+		var starts := [0,1].map(func(h: int) -> bool: return free[h] and state.get("claw_ready",[true,true])[h])
+		if legs==0 and state.get("mole_claw",false):
+			var does := []
+			var claw := tr("Ctrl+%s  Mole Claw")%keys_of.call(starts) if true in starts else ""
+			# No view tells whether a wound beside a covered one is open: then the cover's own key is named.
+			if true in covered: does = [tr("%s  Uncover wound")%keys_of.call(covered),claw]
+			elif not true in free: pass
+			elif state.get("leaking",false): does = [tr("%s  Cover wound")%keys_of.call(free),claw]
+			elif free==[true,true]: does = [tr("LMB+RMB  Mantis"),claw]
+			elif rifles.is_empty() and guns==["",""]: does = [claw,tr("Ctrl+click  Extend")]
+			does.erase("")
+			if not does.is_empty(): hint = does[0] if does.size()==1 else tr("%s   %s")%does
+		elif legs==0:
 			if dual: hint = tr("LMB+RMB  Mantis   Ctrl+click  Shape")
 			elif rifles.is_empty() and guns==["",""]:
 				hint = tr("Ctrl+%s  Shape   Ctrl+click  Cast")%keys if int(state.get("skill",6))>=4 else tr("Ctrl+click  Extend   Split at Skill 4")
@@ -542,7 +683,10 @@ func _hint(state:Dictionary, rounds:Array) -> String:
 		else:
 			# The kick is the supporting hand's own button.
 			var left: bool = supports.has("main")==bool(state.get("main_on_left",false))
-			hint = tr("%s  Kick   %s  Toggle support")%["LMB" if left else "RMB",keys]
+			if state.get("mole_claw",false): keys = "Z" if left else "C"
+			if state.get("mole_claw",false) and state.get("leaking",false) and free[1 if left else 0] and not true in covered:
+				hint = tr("%s  Kick   %s  Cover wound")%["LMB" if left else "RMB","C" if left else "Z"]
+			else: hint = tr("%s  Kick   %s  Toggle support")%["LMB" if left else "RMB",keys]
 	if int(state.get("scope_hand",-1))>=0 and not adjusting:
 		if rifles.size()==2: hint = tr("Z/C  Optic   Ctrl+Z/C  Pin aim")
 		elif "Lightning" in rifles: hint = tr("3× fixed   F  Exit scope")
@@ -606,6 +750,7 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 	if details: _control_hints(state,jp,rounds)
 	_read_shooter(state,rounds)
 	_read_composite(state)
+	var lines := Vector2i.ZERO
 	for h in 2:
 		hands[h].text = ""
 		var heading:Label = widgets.main_label if h==0 else widgets.sub_label
@@ -620,7 +765,8 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 			var other:Dictionary = state.slots[h*4+inactive[pick*3+shortcut]]
 			var r := int(other.get("round",-1))
 			var f := int(other.get("form",-1))
-			if r in range(1,rounds.size()) and f in range(forms.size()):
+			# Senku, Genyo and Thruster work through their blade: no key switches to them.
+			if r in range(1,rounds.size()) and rounds[r] not in ["Senku","Genyo","Thruster"] and f in range(forms.size()):
 				row.text = "%s (%s)"%[rounds[r],forms[f]] if f>0 else str(rounds[r])
 		if pick not in range(4): continue
 		var slot:Dictionary = state.slots[h*4+pick]
@@ -636,12 +782,17 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 		var scorpion_form := ""
 		if trigger=="Scorpion" and mode.is_empty():
 			scorpion_form = ["Straight","Split","Fan"][clampi(int(state.get("blade_forms",[0,0])[h]),0,2)]
+		var standing: bool = state.get("standing",true)
 		# Frozen ui.gd:2250-2275: a Shield, or a Raygust held as one, shows the shared guard reserve;
 		# a hand holding a formed cube, its pieces left.
 		var charge = state.get("guard_charge")
 		var guarded := (chip==16 or mode=="Shield") and charge!=null
 		var held := int(state.get("held_pieces",[0,0])[h])
-		widgets[bank+"_reserve"].visible = guarded or held>0 or not scorpion_form.is_empty() or not kogetsu_option.is_empty()
+		# With the aim picking the shape, the hand names its own key's use instead.
+		var clawed: bool = not scorpion_form.is_empty() and state.get("mole_claw",false)
+		var can_claw: bool = clawed and state.get("claw_ready",[true,true])[h]
+		if clawed and standing and scorpion_form!="Straight": lines[h] = 2 if scorpion_form=="Split" else 3
+		widgets[bank+"_reserve"].visible = guarded or held>0 or (not scorpion_form.is_empty() and (not clawed or (details and can_claw))) or not kogetsu_option.is_empty()
 		for suffix in ["_track","_charge"]: widgets[bank+suffix].visible = guarded
 		if guarded:
 			var tint := Color("#ffa46d") if state.guard_broken or charge<.35 else MINT
@@ -661,7 +812,7 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 			widgets[bank+"_reserve"].text = "×%d"%held
 			widgets[bank+"_reserve"].add_theme_color_override("font_color",MINT)
 		elif not scorpion_form.is_empty():
-			widgets[bank+"_reserve"].text = tr("Straight","scorpion") if scorpion_form=="Straight" else tr(scorpion_form)
+			widgets[bank+"_reserve"].text = tr("Mole Claw") if clawed else tr("Straight","scorpion") if scorpion_form=="Straight" else tr(scorpion_form)
 			widgets[bank+"_reserve"].add_theme_color_override("font_color",MINT)
 		elif not kogetsu_option.is_empty():
 			widgets[bank+"_reserve"].text = tr(kogetsu_option)
@@ -670,12 +821,11 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 		if state.get("main_on_left") is bool:
 			side = tr("MAIN") if (h==0)==bool(state.main_on_left) else tr("SUB")
 		heading.position.x = 38.0+180.0*h
-		hands[h].position.x = heading.position.x
+		hands[h].position.x = heading.position.x+48.0
 		# Frozen ui.gd:2225-2242: the mouse and Q/E keys and the hand's own keys go with
 		# the hints; then a gun's Trigger, or the mode; ALT while a Ctrl press holds the
 		# hand's alternate use.
 		var key := "Z" if h==0 else "C"
-		var standing: bool = state.get("standing",true)
 		var shown := standing and details
 		var alt: bool = state.get("alt",[false,false])[h]
 		heading.text = (("LMB/Q " if h==0 else "RMB/E ") if shown else "")+side
@@ -684,9 +834,38 @@ func read_state(state:Dictionary, hand:int, jp:bool, forms:Array, rounds:Array) 
 			if shown: heading.text += "   "+tr("%s mode")%key
 		elif not mode.is_empty(): heading.text += " "+tr(mode)
 		elif trigger=="Grasshopper" and not alt and shown: heading.text += " "+tr("%s+Wheel")%key
-		elif not scorpion_form.is_empty() and shown and int(state.get("skill",6))>=4: heading.text += "   Ctrl+"+key
+		elif not scorpion_form.is_empty() and shown and (can_claw or (not clawed and int(state.get("skill",6))>=4)): heading.text += "   Ctrl+"+key
 		if form==0 and scorpion_form.is_empty() and kogetsu_option.is_empty() and standing and alt and trigger!="Shield": heading.text += " ALT"
 		hands[h].text = str(forms[form] if form>0 else rounds[chip])
+		_fit_name(hands[h])
+		_show_hand(state,h,bank,trigger,str(forms[form]),mode if scorpion_form.is_empty() else scorpion_form)
+	blade_lines = lines
+	for h in 2:
+		for part in ["_sign","_dot","_preset"]:
+			if hands[h].text.is_empty(): widgets[("main" if h==0 else "sub")+part].hide()
+
+func _show_hand(state:Dictionary, h:int, bank:String, trigger:String, gun:String, mode:String) -> void:
+	var ready:float = state.get("recovery",[1.0,1.0])[h]
+	# The Shield, or a Raygust held as one, waits after a full attack.
+	if trigger=="Shield" or (trigger=="Raygust" and mode=="Shield"):
+		ready = clampf(1.0-float(state.get("guard_delay",0.0))/FULL_ATTACK_RECOVERY,0.0,1.0)
+		if state.get("guard_broken",false): ready = minf(ready,float(state.guard_charge)/GUARD_RETURN)
+	# Struck through only for what lasts: an arm lost to this Trigger, or a rifle's other grip.
+	# A hand taken for a moment is not.
+	var lost: Dictionary = state.get("lost",{})
+	var needs: bool = not gun.is_empty() or trigger in ["Egret","Lightning","Ibis","Kogetsu","Raygust"]
+	var useless: bool = (needs and lost.has(["left_arm","right_arm"][h])) or (mode=="No grip" and lost.has(["left_arm","right_arm"][1-h]))
+	var hand:HandSign = widgets[bank+"_sign"]
+	hand.show_hand({"trigger":trigger,"gun":gun,"mode":mode,"ready":ready,"lost":useless})
+	hand.show()
+	var tuned:Variant = state.get("tuned",[null,null])[h]
+	var dot:ShooterDot = widgets[bank+"_dot"]
+	dot.visible = tuned!=null
+	widgets[bank+"_preset"].visible = tuned!=null
+	if tuned==null: return
+	dot.shares = tuned.shares
+	dot.pieces = tuned.pieces
+	widgets[bank+"_preset"].text = _preset_name(tuned)
 
 # Frozen main.gd::_mode_name: what the hand's held Trigger is set to, from the seat's own view.
 func mode_name(state:Dictionary, h:int, rounds:Array) -> String:
@@ -718,6 +897,8 @@ func mode_name(state:Dictionary, h:int, rounds:Array) -> String:
 			match str(state.get("supports",{}).get(role,"")):
 				"left_leg": return "L leg"
 				"right_leg": return "R leg"
+			if state.get("covers",[false,false])[h]: return "Covering"
+			if state.get("claws",[false,false])[h]: return "Claw"
 		"Hound":
 			if form==0: return ["Seek","Late seek","Straight","Arc"][clampi(int(slot.get("pattern",0)),0,3)]
 		"Viper":

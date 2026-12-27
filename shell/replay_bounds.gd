@@ -5,7 +5,8 @@ const BYTES := {"manifest":262144,"chunk":4194304,"frame":4194048,"world":104857
 const DEPTH := {"manifest":10,"chunk":10,"frame":8,"world":6}
 const FX := {"event":["siiipiisiiiii","siiipiisiiiiii"],"body":["iiiidd"],"worn":["iiiiwii"],
 	"bank":["iiiipviii"],"guard":["iipdiiiii","iipdiiiiii"],"shot":["iipp","iippiii"],
-	"escudo":["iipppii","iipppiii"],"pad":["ipiid"],"spad":["ippi"],"wire":["ippi"],"anchor":["ipi"]}
+	"escudo":["iipppii","iipppiii"],"pad":["ipiid"],"spad":["ippi"],"wire":["ippi"],"anchor":["ipi"],
+	"seal":["iii"],"broken":["iii"]}
 
 # Bound nesting before handing bytes to the engine JSON parser. Quoted names
 # and escaped quotes do not open containers.
@@ -105,8 +106,25 @@ static func _world(item: Variant) -> bool:
 		"door": return _vector(d.get("a"),3) and _vector(d.get("b"),3) and number(d.get("leaf")) and number(d.get("height")) and d.get("broken") is bool
 	return false
 
+# A Mole Claw: name, maker, hand, phase, exit, entrance, the blade's tick and lean, and once it is out its height.
+# The exit and the tick are told once the exit is fixed; a lean of up to 20 degrees where there is a blade to come or out.
+static func _claw(item: Array, count: int) -> bool:
+	if item.size() not in [10,11] or not number(item[1]) or not number(item[2],0,count-1): return false
+	if not number(item[3],0,1) or not number(item[4],0,3) or not (_vector(item[5],3) or item[5]==null and item[4]==0) or not _rows(item[6],3,16): return false
+	if not number(item[7],0,108002) or not _vector(item.slice(8,10),2): return false
+	var phase := int(item[4])
+	if (item[7]>0)!=(phase>0) or sqrt(item[8]*item[8]+item[9]*item[9])>(343 if phase in [1,2] else 0): return false
+	return (item.size()==11)==(phase==2) and (phase!=2 or number(item[10],0,1100))
+
+# A hand's cut. A Senku adds its reach and line; a Scorpion where it leaves the body and its branches still out.
+static func _cut(cut: Variant, chip: int) -> bool:
+	if _vector(cut,8): return cut[6]!=1
+	if _vector(cut,10): return chip==11 and cut[6]==3 and number(cut[8],0,3) and number(cut[9],0,7)
+	return (_vector(cut,9) or _vector(cut,27)) and chip==10 and cut[6]==1 and number(cut[8],1,27000)
+
 static func _effect(item: Variant, count: int) -> bool:
 	if not item is Array or item.is_empty() or not item[0] is String: return false
+	if item[0]=="claw": return _claw(item,count)
 	var shapes: Array = FX.get(item[0],[])
 	for spec: String in shapes:
 		if item.size()!=spec.length()+1: continue
@@ -122,7 +140,9 @@ static func _effect(item: Variant, count: int) -> bool:
 				"w","v":
 					if not _rows(x,2 if spec[i]=="w" else 3,1024): return false
 		if item[0]=="shot" and not number(item[2],0,22): return false
-		if item[0] in ["guard","bank"] and not number(item[2],0,1): return false
+		if item[0] in ["guard","bank","seal","broken"] and not number(item[2],0,1): return false
+		if item[0]=="seal" and not number(item[3],0,5): return false
+		if item[0]=="broken" and not number(item[3],0,1): return false
 		return number(item[2 if item[0]=="event" else 1],0,count-1)
 	return false
 
@@ -142,11 +162,7 @@ static func frame_error(key: Variant) -> String:
 				if not hand is Array or hand.size()!=8: return "frame_invalid"
 				if not _vector(hand.slice(0,4)+hand.slice(5),hand.size()-1): return "frame_invalid"
 				if not number(hand[0],0,22) or hand[1]!=0 or hand[2]!=0: return "frame_invalid"
-				var cut: Variant = hand[4]
-				if _vector(cut,8):
-					if cut[6]==1: return "frame_invalid"
-				elif cut!=null:
-					if not (_vector(cut,9) or _vector(cut,27)) or hand[0]!=10 or cut[6]!=1 or not number(cut[8],1,27000): return "frame_invalid"
+				if hand[4]!=null and not _cut(hand[4],int(hand[0])): return "frame_invalid"
 		if not a.get("fx") is Array or a.fx.size()>512: return "effect_invalid"
 		for effect: Variant in a.fx:
 			if not _effect(effect,key.fighters.size()): return "effect_invalid"

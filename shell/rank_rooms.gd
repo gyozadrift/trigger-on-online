@@ -717,6 +717,10 @@ func _field_entered(setup: Dictionary) -> void:
 		ui.field_details = enabled
 		ui.save_device_settings())
 	field.desk_fields = names
+	field.arms.presets = preload("res://client/shooter_presets.gd").load_all()
+	field.arms.agent = practice_agent_id if practice else str(_seat().get("recruit_id",""))
+	for member: Dictionary in room.get("members",[]):
+		if member.get("mine",false) and member.has("recruit_id"): field.arms.agent = str(member.recruit_id)
 	field_fitting = setup.get("fitting",{}).duplicate(true)
 	# The Trigger Loadout sheet reads saved routes from the build's "fitting" settings.
 	if field_fitting.has("viper_paths"):
@@ -733,7 +737,9 @@ func _field_entered(setup: Dictionary) -> void:
 	await panel.present()
 	if not _loading_field(loading): return
 	field.leave_requested.connect(back_entry)
-	field.menu_requested.connect(ui.show_pause)
+	field.menu_requested.connect(func() -> void:
+		ui.mole_claw = field.arms.mole_claw
+		ui.show_pause())
 	field.desk_opened.connect(_desk_opened)
 	field.call_accepted.connect(ui.button_activated.emit)
 	field.finished.connect(_await_result)
@@ -1016,13 +1022,13 @@ func report_match(box: Rect2) -> void:
 	for fighter: Dictionary in sealed.teams:
 		if fighter.seat==sealed.you: continue
 		var reasons := []
-		# Only a person's look has a face. A name proves nothing: a person may end theirs in the service's " [AI]".
+		# Only a person's look has a face. A name proves nothing: a person may have ended theirs in the service's mark.
 		if fighter.look.has("face"):
 			reasons.append_array(["cheating","abuse"])
 		reasons.append("name")
 		if fighter.look.has("emblem"): reasons.append("emblem")
 		var label := "%s  ·  %s  /  %s" % [fighter.seat.get_slice("-",1),
-			fighter.fighter_ja if ja else fighter.fighter, fighter.squad_ja if ja else fighter.squad]
+			Names.marked(fighter.fighter_ja if ja else fighter.fighter,fighter.look,ja), fighter.squad_ja if ja else fighter.squad]
 		targets.append({"label":label, "reasons":reasons, "sha":fighter.look.get("emblem",""),
 			"body":{"replay":result_fixture,"seat":fighter.seat}})
 	ui.report_button(session,box,targets,field)

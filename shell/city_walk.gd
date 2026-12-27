@@ -15,8 +15,10 @@ signal reconciling(from_tick: int, to_tick: int, predicted_feet: Vector3)
 const Actor := preload("city_walk_actor.gd")
 const Controls := preload("city_walk_controls.gd")
 const Arms := preload("city_arms.gd")
+const MoleClaw := preload("mole_claw.gd")
 const Hud := preload("res://client/city_field_hud.gd")
 const Conditions := preload("res://shell/city_conditions.gd")
+const Hearing := preload("res://shell/hearing.gd")
 const FieldLook := preload("res://shell/field_look.gd")
 const World := preload("res://shell/city_world.gd")
 const Names := preload("res://shell/agent_names.gd")
@@ -24,7 +26,8 @@ const FIELDS := ["cityscape-a","cityscape-b","cityscape-c","cityscape-d","riverb
 # Alt+B is held on the wire long enough to survive loss, and for less than the
 # worker's half-second spacing so that one press is one attempt.
 const BAILOUT_SECONDS := 0.3
-const PANEL_KEYS := [KEY_R,KEY_T,KEY_Y,KEY_F,KEY_G,KEY_H,KEY_V,KEY_B,KEY_N]
+const TAP_SECONDS := 0.2  # A shorter Ctrl+Z or Ctrl+C takes the Shooter's next preset; a longer one opens its triangle.
+const SCAN := 64  # The move's button bit for a held scan.
 const RESERVE_KEYS := [KEY_T,KEY_G,KEY_B,KEY_Y,KEY_H,KEY_N]
 const BAILOUT_HOLD := 0.89  # Frozen View.Bailout.CAMERA_HOLD.
 const CONTACT_SECONDS := 0.217  # The worker's melee.rs CONTACT for a centered stroke.
@@ -52,6 +55,8 @@ var desk_fields: Array = []
 var desk_team := -1
 var desk_page := {}
 var desk_send: Callable
+var report_tone: Node = preload("res://shell/operator_sound.gd").new()
+var report_heard := -1
 var bodyless := false
 var operating := false
 var practice := false:  # Frozen's Practice: no clock, no scoreboard, no ending.
@@ -86,10 +91,15 @@ var prints: Array[Dictionary] = []  # Boot prints in snow this seat made or has 
 var snow_trail: MultiMeshInstance3D
 var next_tracks := 0.0
 var ambience: AudioStreamPlayer
+var hearing: Node3D  # What is heard and not shown.
+var heard: Array[Array] = []  # Told before the view that says whose steps are seen.
 var send_move: Callable
 var send_panel: Callable
+var tune_since: Array[float] = [-1.0,-1.0]  # Each hand's Ctrl+Z or Ctrl+C on a Shooter: when it went down, 0 once it opened the triangle.
+var hand_button := [0,0]  # The mouse button that holds each hand.
 var send_call: Callable
 var last_call_notice := -1
+var cover := preload("res://shell/cover_marks.gd").new()
 var seat := -1
 var sensitivity := 1.0
 var active := false
@@ -139,7 +149,10 @@ var state_time := -1.0
 var next_send := 0.0
 var last_send := -1.0
 var crouch := 0.0
+var crouching := false  # X turns it on and off on land. In water X is held to dive.
 var latched := 0
+var scan_hold := false  # This worker takes the scan as a held bit. One before 0.2.0 knows only J's press.
+var scan_keys := {}
 var last_move := Vector2.ZERO
 var last_keys := Vector2.ZERO
 var window: Window
@@ -196,6 +209,7 @@ var last_presses := 0
 
 func _init() -> void:
 	add_child(emblems)
+	add_child(report_tone)
 	emblems.arrived.connect(_emblem_arrived)
 
 static func point(p: Array) -> Vector3:
@@ -263,6 +277,7 @@ func initialize(setup: Dictionary, transfer, look_sensitivity: float, panel: Con
 	send_move = transfer.move
 	if not send_move.is_valid(): return false
 	send_panel = transfer.panel
+	arms.send_tune = transfer.tune
 	send_call = transfer.field_call
 	mobility_offset = float(setup.mobility)-6.0
 	sensitivity = look_sensitivity
@@ -270,7 +285,7 @@ func initialize(setup: Dictionary, transfer, look_sensitivity: float, panel: Con
 	authority_facing = heading(setup.facing_milli)
 	if not setup.get("fighters") is Array or setup.fighters.size() != teams.size(): return false
 	for name_pair: Array in setup.squads: squads.append(name_pair[1 if language=="ja" else 0])
-	for name_pair: Array in setup.fighters: fighters.append(name_pair[1 if language=="ja" else 0])
+	for name_pair: Array in setup.fighters: fighters.append(Names.marked(name_pair[1 if language=="ja" else 0],looks[fighters.size()],language=="ja"))
 	practice = bool(setup.get("practice",false))
 	if not await _load_world(setup.fitting,panel,language): return false
 	if seasonal and not await _wait_for_start(transfer,panel): return false
@@ -313,6 +328,7 @@ func _show_desk() -> void:
 		world.get_parent().hide()
 		hud.hide()
 	desk = preload("res://shell/operator_desk.gd").new()
+	desk.emblems = emblems
 	add_child(desk)
 	desk.setup(desk_fields,desk_page,not operating,desk_send,fonts)
 	desk.pause_requested.connect(open_menu)
@@ -329,7 +345,7 @@ func seal_roster(roster: Array, language: String) -> void:
 		teams.append(team)
 		if squads.size() <= team: squads.resize(team+1)
 		squads[team] = row.squad_ja if language=="ja" else row.squad
-		fighters.append(row.fighter_ja if language=="ja" else row.fighter)
+		fighters.append(Names.marked(row.fighter_ja if language=="ja" else row.fighter,row.look,language=="ja"))
 		looks.append(row.look)
 
 func load_audience(panel: Control, language: String) -> bool:
@@ -353,15 +369,17 @@ func _wait_for_start(transfer, panel: Control) -> bool:
 	var final_map: String = transfer.start_map
 	var parts := final_map.split(".")
 	if parts.size()!=3 or parts[0]!=map_id.get_slice(".",0): return false
-	if final_map!=map_id and not bodyless:
+	var changed := final_map!=map_id
+	map_id = final_map # Before the rigs, which ask it for snow.
+	if changed and not bodyless:
 		if not _conditions(parts) or not _soundscape(parts,desk_fields[0]): return false
 		_on_river(owner_rig)
 		for rig in kept.values(): _on_river(rig)
+		hearing.snowy = owner_rig.snowy
 		# A rival staged clear daylight before the reveal. Present the effects
 		# once in the new lighting while the transfer panel still covers them.
 		if not await _warm_effects(panel): return false
 		arms.clear()
-	map_id = final_map
 	desk_fields = [desk_fields[0],parts[1].capitalize(),parts[2].capitalize()]
 	return true
 
@@ -497,6 +515,7 @@ func _load_world(fitting: Dictionary, panel: Control, language: String) -> bool:
 	# With the scenery in its world: the changes the worker has already shown this seat.
 	terrain = World.new()
 	terrain.bind(scenery,geometry)
+	terrain.rupture.struck = cover.changed
 	# Inside the field's own 3D world, where the eye listens: the river, fans,
 	# birds and runoff are positional voices under this node.
 	ambience = load("res://battle_frontend/field_ambience.gd").new()
@@ -561,6 +580,8 @@ func _load_world(fitting: Dictionary, panel: Control, language: String) -> bool:
 	scoreboard.draw.connect(shade.queue_redraw)
 	world.add_child(arms)
 	arms.bind(world,seat,fitting,owner_rig,hud,language)
+	arms.claws.support = geometry.support
+	arms.claws.snowed = func(at: Vector3) -> bool: return owner_rig.snowy and owner_rig.under_sky.call(at)
 	arms.clear_flight = func(from: Vector3, to: Vector3) -> float: return geometry.distance(from,to,0.0)
 	Optics = load("res://battle_frontend/sniper_optics.gd")
 	scope_zooms = Optics.read(fitting.get("scope_defaults"))
@@ -570,7 +591,11 @@ func _load_world(fitting: Dictionary, panel: Control, language: String) -> bool:
 	scope_view.hide()
 	hud.add_child(scope_view)
 	hud.move_child(scope_view,0)
-	if underwater: arms.sound.world_bus = _world_bus
+	arms.sound.world_bus = _world_bus
+	hearing = Hearing.new()
+	hearing.sound = arms.sound
+	hearing.snowy = owner_rig.snowy
+	world.add_child(hearing)
 	if not await _reveal_field(panel): return false
 	# Frozen main.gd:312-320: every fighter's body is formed behind the transfer panel,
 	# 6.5 ms at a time, and kept. Here: each whose look this seat has been sent.
@@ -650,6 +675,7 @@ func receive_fx(at: int, items: Array) -> void:
 			if arms.latest is Dictionary: arms.latest.peers.append([int(item[1]),item[2]])
 		else: rest.append(item)
 	arms.extend(rest)
+	arms.claws.heed(arms.claw_rows,seat,tick,state_time,clock)
 
 func _start_play() -> void:
 	reveal_frame = Engine.get_frames_drawn()
@@ -703,9 +729,13 @@ func receive(frame: Dictionary) -> void:
 		if gone: vision_mode = 0
 		if gone and owner_rig.actor.alive:
 			held.clear()
+			scan_keys.clear()
 			hand_held.fill(false)
 			hand_alt.fill(false)
+			tune_since.fill(-1.0)
+			arms.close_panel(false)
 			latched = 0
+			crouching = false
 			# More than one queued view can arrive before the first visible draw.
 			if tick < 0 or Engine.get_frames_drawn() == reveal_frame:
 				owner_rig.actor.alive = false
@@ -749,14 +779,28 @@ func receive(frame: Dictionary) -> void:
 		state_time = confirmed_input.at+(t-int(frame.applied))/60.0
 	else:
 		state_time = -1.0
+	arms.claws.heed(arms.claw_rows,seat,tick,state_time,clock)
 	# Multiple headers can arrive before the next draw retires a hidden rig.
 	for id: int in shown:
 		if rigs.has(id) and not continuous[id]: _rest_rig(id)
 	contacts = shown
+	_hear_told()
 	# A rig no longer in view is kept until _process has read this view's events:
 	# a fighter that fell is out of view at once, and its rig must be there to leave.
 	for id: int in shown:
 		_see(id,shown[id])
+
+# What was heard since the last view. Only a fighter that this view does not show can be the one
+# heard: the steps of those in it hide no other's.
+func _hear_told() -> void:
+	if heard.is_empty(): return
+	var unseen := []
+	for id in teams.size():
+		if contacts.has(id) or waiting_poses.has(id): continue
+		if rigs.has(id): unseen.append(rigs[id])
+		elif kept.has(id): unseen.append(kept[id])
+	for item in heard: hearing.hear(item,tick,camera,pictured,unseen,_world_bus)
+	heard.clear()
 
 # A fighter's pose from the worker: its rig, made when its look is known, starts toward it.
 func _see(id: int, pose: Dictionary) -> void:
@@ -827,6 +871,8 @@ func _show_rig(id: int, look: Dictionary, feet: Vector3, facing: Vector2) -> voi
 	var rig: Actor = kept[id]
 	kept.erase(id)
 	rig.appear(feet,facing)
+	# The step it was just heard to take is not taken again in view.
+	if hearing: rig.quiet_until = hearing.last_step+Hearing.SAME_STEP
 	rigs[id] = rig
 	arms.set_rig(id,rig)
 
@@ -1130,6 +1176,13 @@ func world_line(place: int, part: int, parts: int, text: String) -> void:
 	if stage_ready: _apply_world(item)
 	else: world_waiting.append(item)
 
+# A tone for a report from the desk. One that a reconnect brings again is old by then, and stays silent.
+func _hear_report(event: Dictionary) -> void:
+	var at := int(event.time)
+	if event.kind!="warning" or replaying or bodyless or at<=report_heard or tick-at>90: return
+	report_heard = at
+	report_tone.play("heard")
+
 func _apply_world(item: Array) -> void:
 	match item[0]:
 		"desk":
@@ -1139,11 +1192,32 @@ func _apply_world(item: Array) -> void:
 		"vision":
 			if not replaying and not bodyless and mode not in ["out","withdrew"]:
 				vision_mode = int(item[1])
-		"warning": hud.warning(item[1])
+		"heard":
+			if active and hearing and not (replaying or bodyless or desk) and ending.is_empty() and mode not in ["out","withdrew"]:
+				heard.append(item)
+		"scan_hold":
+			scan_hold = true
+			arms.mole_claw = true  # The same servers have the Mole Claw.
+		"scan_ask": hud.scan_ask = int(item[1])
+		"mark_seen": hud.mark_seen = int(item[1])==1
+		"assist":
+			# A view may lie between the hit and this line. A line from before a rejoin says nothing.
+			if tick-int(item[1])<120: hud.notice(tr("Assist"),1.5)
+		"warning":
+			hud.warning(item[1])
+			_hear_report(item[1])
+		"tune":
+			if item.size() == 2 and item[1] is Array and item[1].size() == 8: arms.offer_tuning(item[1])
 		"guide":
 			if not replaying and not bodyless and mode not in ["out","withdrew"]:
 				hud.guide_tick = int(item[1])
 				hud.guide = PackedVector2Array([hud.operator.vector(item[2]),hud.operator.vector(item[3])])
+				hud.guess = item.size() > 4
+		"order":
+			# The place that the Operator sent this fighter to, or nothing once that is over.
+			if not replaying and not bodyless:
+				hud.radar.order = [str(item[1]),hud.operator.vector(item[2])] if item.size() > 2 else []
+				hud.radar.queue_redraw()
 		"bearing":
 			hud.report_tick = int(item[1])
 			hud.report_pos = Vector2(item[2][0],item[2][1])/1000.0
@@ -1180,17 +1254,20 @@ func _apply_world(item: Array) -> void:
 			if item.size() == 2 and item[1] is Dictionary: terrain.door(item[1])
 
 func _world_bus(source: Vector3) -> StringName:
-	return Conditions.world_bus(source,camera.global_position,field_conditions.water_level(),load("res://battle_frontend/field_surface.gd"))
+	if underwater:
+		var bus := Conditions.world_bus(source,camera.global_position,field_conditions.water_level(),load("res://battle_frontend/field_surface.gd"))
+		if bus!=&"Effects": return bus
+	return Hearing.bus(source,camera,hearing!=null and hearing.walls.has(source))
 
-# On the river a rig is told the bus its sounds play through, and what a swimmer's wake
+# A rig is told the bus its sounds play through, and on the river what a swimmer's wake
 # and stroke are told from: the water's shader, its level and its current.
 func _on_river(rig: Actor) -> void:
 	# Every field: its sounds, and the snow under its boots where no roof keeps it off.
 	rig.cue = func(kind: String, at: Vector3) -> void: arms.sound.play_at(kind,at)
 	rig.snowy = map_id.get_slice(".",1)=="snow"
 	rig.under_sky = func(at: Vector3) -> bool: return not geometry.under_roof(at+Vector3.UP*0.1)
-	if not underwater: return
 	rig.bus_for = _world_bus
+	if not underwater: return
 	rig.river_shader = river_shader
 	rig.river_level = field_conditions.water_level()
 	rig.drift_for = _drift
@@ -1456,8 +1533,12 @@ func _release() -> void:
 	if captured: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	captured = false
 	held.clear()
+	scan_keys.clear()
 	hand_held.fill(false)
 	hand_alt.fill(false)
+	tune_since.fill(-1.0)
+	# On the way out the hands or their display may be gone already.
+	if is_instance_valid(arms) and is_instance_valid(arms.hud): arms.close_panel(false)
 	latched = 0
 	bailout_until = 0.0
 	if is_instance_valid(scoreboard): scoreboard.hide()
@@ -1491,7 +1572,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		open_menu()
+		# With a Shooter's triangle open Esc only drops the change.
+		if arms.panel_hand()>=0: arms.close_panel(false)
+		else: open_menu()
 		return
 	if desk or bodyless: return
 	if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_QUOTELEFT or event.physical_keycode==KEY_QUOTELEFT):
@@ -1511,13 +1594,14 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and not event.echo:
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
 		if event.pressed: held[key] = true
-		else: held.erase(key)
+		else:
+			held.erase(key)
+			scan_keys.erase(key)
 		input_changed_at = Time.get_ticks_usec()/1000000.0
+		if not event.pressed and key in [KEY_Z,KEY_C]: _tune_released(0 if key==KEY_Z else 1)
 		if event.pressed:
 			match key:
 				KEY_P: camera.shoulder_side *= -1.0
-				# Frozen main.gd: Ctrl+Z and Ctrl+C open the left and right hand's
-				# Shooter panel; R T Y F G H V B N then adjust it, Ctrl lowering.
 				KEY_Z, KEY_C:
 					var side := 0 if key==KEY_Z else 1
 					var optic: bool = camera.scoped and arms.own_chip(side) in Arms.RIFLES
@@ -1527,8 +1611,10 @@ func _input(event: InputEvent) -> void:
 					if key==KEY_B and event.alt_pressed and not (event.ctrl_pressed or event.shift_pressed or event.meta_pressed):
 						bailout_until = input_changed_at+BAILOUT_SECONDS
 					elif not (event.alt_pressed or event.meta_pressed):
-						if arms.panel_hand()>=0:
-							_panel_key(PANEL_KEYS.find(key),event.ctrl_pressed)
+						# With a Shooter's triangle open G scatters its formed pieces and H
+						# switches together and waves; the other keys keep their own use.
+						if arms.panel_hand()>=0 and key in [KEY_G,KEY_H]:
+							_panel_key(4 if key==KEY_G else 5)
 						elif key==KEY_R:
 							send_call.call(-camera.global_basis.z,camera.shoulder_side<0)
 						elif key==KEY_F:
@@ -1537,18 +1623,26 @@ func _input(event: InputEvent) -> void:
 							var index := RESERVE_KEYS.find(key)
 							if send_panel.is_valid() and send_panel.call(107+index):
 								arms.local_cycle(0 if index<3 else 1,input_changed_at,index%3)
+						elif arms.panel_hand()<0: _scan_key(key)
 				# Frozen main.gd: Ctrl+J switches the fighter's own radar; J alone asks for a
-				# fine scan. The worker decides both.
+				# fine scan, as V does. The worker decides both.
 				KEY_J:
-					if not (event.alt_pressed or event.shift_pressed or event.meta_pressed):
-						send_panel.call(105 if event.ctrl_pressed else 106)
+					if not (event.alt_pressed or event.meta_pressed):
+						if not event.ctrl_pressed: _scan_key(key)
+						elif not event.shift_pressed: send_panel.call(105)
 				# Frozen main.gd: Q and E cycle the physical left and right hands.
 				KEY_Q, KEY_E:
 					var side := 0 if key==KEY_Q else 1
 					hand_cycles[side] = (hand_cycles[side]+1)%16
 					arms.local_cycle(side,input_changed_at)
-				KEY_SPACE: latched |= 2
-				KEY_SHIFT: latched |= 1
+				KEY_X: crouching = not crouching
+				# A jump or a dash stands the fighter up.
+				KEY_SPACE:
+					latched |= 2
+					crouching = false
+				KEY_SHIFT:
+					latched |= 1
+					crouching = false
 		return
 	if not captured:
 		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
@@ -1557,22 +1651,30 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		if skip_motion: skip_motion = false
+		elif arms.panel_hand()>=0: hud.editor.nudge(event.relative*sensitivity/hud.stage.scale.x)
 		else: camera.input_look(owner_rig.actor,event.relative*sensitivity)
-	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
-		var side := 0 if event.button_index==MOUSE_BUTTON_LEFT else 1
-		if hand_held[side]==event.pressed: return
+	elif event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT,MOUSE_BUTTON_XBUTTON1,MOUSE_BUTTON_XBUTTON2]:
+		var side := 0 if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_XBUTTON1] else 1
+		# A hand has two buttons: the one that pressed it holds it until it is let go.
+		if hand_held[side]==event.pressed or (not event.pressed and hand_button[side]!=event.button_index): return
 		hand_held[side] = event.pressed
+		hand_button[side] = event.button_index
 		input_changed_at = Time.get_ticks_usec()/1000000.0
 		if event.pressed:
-			# Ctrl at the press selects the hand's alternate use until release.
-			hand_alt[side] = event.ctrl_pressed
+			# Ctrl at the press selects the hand's alternate use until release, and so does its side button.
+			var alternate: bool = event.ctrl_pressed or event.button_index in [MOUSE_BUTTON_XBUTTON1,MOUSE_BUTTON_XBUTTON2]
+			hand_alt[side] = alternate
 			hand_presses[side] = (hand_presses[side]+1)%16
 			_sample_sight()
-			arms.local_press(side,event.ctrl_pressed,_field_origin().direction_to(aimed_point),input_changed_at)
+			arms.local_press(side,alternate,_field_origin().direction_to(aimed_point),input_changed_at)
 	elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		# Frozen main.gd: with Z or C held on a Grasshopper hand the wheel turns that hand's
 		# last placed pad (arena.rs edges 101 to 104); else it steps the scoped rifle's magnification.
 		var up: bool = event.button_index==MOUSE_BUTTON_WHEEL_UP
+		if arms.panel_hand()>=0:
+			hud.editor.cut(1 if up else -1)
+			get_viewport().set_input_as_handled()
+			return
 		var turn_left: bool = held.has(KEY_Z) and arms.own_chip(0)==Arms.GRASSHOPPER
 		var turn_right: bool = held.has(KEY_C) and arms.own_chip(1)==Arms.GRASSHOPPER
 		if turn_left or turn_right:
@@ -1581,25 +1683,52 @@ func _input(event: InputEvent) -> void:
 	else: return
 	get_viewport().set_input_as_handled()
 
-# Frozen main.gd Z and C, and with Ctrl. Ctrl on a loose Shooter hand opens its panel
-# here; every other use is the worker's (arena.rs HAND_KEY 97, HAND_KEY_CTRL 99): a
+# Frozen main.gd Z and C, and with Ctrl. Ctrl on a loose Shooter hand sets its bullets
+# (_hold_tuning, _tune_released); every other use is the worker's (arena.rs HAND_KEY 97, HAND_KEY_CTRL 99): a
 # scoped rifle's optic and marks, a Kogetsu's option, a Scorpion's form and leg, a
 # Raygust's shield. The magnification of the rifle already at the eye is this camera's.
 func _hand_key(h: int, ctrl: bool) -> void:
 	if ctrl and arms.can_tune(h):
-		arms.toggle_panel(h)
+		tune_since[h] = input_changed_at
 		return
 	if not ctrl and camera.scoped and scope_shown==h:
 		_zoom(h,1,true)
 		return
 	if not send_panel.is_valid(): return
-	if ctrl and camera.scoped and arms.own_chip(h) in Arms.RIFLES:
-		# Like R, a pin belongs to this sight line even if the next look
+	var claw: bool = ctrl and arms.mole_claw and arms.own_chip(h)==Arms.SCORPION
+	if claw or (ctrl and camera.scoped and arms.own_chip(h) in Arms.RIFLES):
+		# Like R, a pin or a Mole Claw belongs to this sight line even if the next look
 		# datagram is delayed or overtakes the reliable key.
 		var sight := _sample_sight()
-		send_panel.call(99+h,sight.vector,sight.range)
-	else:
-		send_panel.call((99 if ctrl else 97)+h)
+		if send_panel.call(99+h,sight.vector,sight.range) and claw:
+			arms.claws.pressed(h,input_changed_at,mode=="ground" and render_mode=="ground" and arms.can_claw(h) and _claw_has_way())
+	else: send_panel.call((99 if ctrl else 97)+h)
+
+# Whether the crosshair gives a Mole Claw somewhere to go, as mole_claw.rs::claw_key has it: a rival on its feet,
+# or the floor the sight rests on, within 7 m (the worker decides).
+func _claw_has_way() -> bool:
+	var chest := pictured+Vector3.UP*1.16
+	var far := Vector2(aimed_point.x-pictured.x,aimed_point.z-pictured.z).length()
+	if far>=0.5 and far<=7.0 and aimed_point.distance_to(chest)<=8.0 and absf(geometry.support(aimed_point,0.05)-aimed_point.y)<=0.05: return true
+	for id: int in contacts:
+		var feet: Vector3 = point(contacts[id].position_mm)
+		if int(teams[id])==int(teams[seat]) or contacts[id].mode!="ground" or Vector2(feet.x-pictured.x,feet.z-pictured.z).length()>7.0: continue
+		for height: float in [0.0,1.0,1.6]:
+			if (aimed_point-chest).angle_to(feet+Vector3.UP*height-chest)<=deg_to_rad(12.0): return true
+	return false
+
+# Held past a tap, the key opens the hand's triangle once; letting go applies it.
+func _hold_tuning() -> void:
+	for h in 2:
+		if tune_since[h]<=0.0 or clock-tune_since[h]<TAP_SECONDS or arms.panel_hand()>=0: continue
+		tune_since[h] = 0.0
+		if mode!="out" and arms.can_tune(h): arms.open_panel(h)
+
+func _tune_released(h: int) -> void:
+	var since := tune_since[h]
+	tune_since[h] = -1.0
+	if since>0.0 and input_changed_at-since<TAP_SECONDS and arms.can_tune(h): arms.next_preset(h)
+	elif since==0.0 and arms.panel_hand()==h: arms.close_panel(true)
 
 # Sample the view before kick and round once, as WALKINPUT does. Raising
 # this ray keeps its convergence depth across a recoil-induced skyline change.
@@ -1634,6 +1763,10 @@ func _field_origin(h := -1) -> Vector3:
 
 func _project_aim(target: Vector3) -> Vector2:
 	return Vector2.INF if camera.is_position_behind(target) else camera.unproject_position(target)
+
+# The same for a place on what stands there, as far as nothing hides it.
+func _spot(at: Vector3) -> Vector2:
+	return Vector2.INF if _blocked(camera.global_position,at) else _project_aim(at)
 
 # Frozen shoulder_camera.gd::change_zoom: the hand's key turns through the rifle's
 # magnifications, the wheel steps and stops at either end.
@@ -1751,11 +1884,9 @@ func _unaided_brackets(point: Vector3) -> void:
 		rings[arm] = Reticle.project_disk(camera,Transform2D.IDENTITY,muzzle,point,radius)
 	hud.show_unaided(rings,blocked)
 
-# One key of the open Shooter panel: arena.rs edge 56 + 18*hand + 2*key + lowered.
-func _panel_key(index: int, lower: bool) -> void:
-	var h: int = arms.panel_hand()
-	if h<0 or index<0 or not send_panel.is_valid(): return
-	if send_panel.call(56+18*h+2*index+int(lower)): arms.panel_pressed(index)
+# A key of the hand whose triangle is open: arena.rs edge 56 + 18*hand + 2*key.
+func _panel_key(index: int) -> void:
+	if send_panel.is_valid() and send_panel.call(56+18*arms.panel_hand()+2*index): arms.panel_pressed(index)
 
 # A rifle's pinned mark (frozen reticle.gd:147-148, shoulder_camera.gd scope_marks): where its
 # scope's sight stays while the aim moves on.
@@ -1902,6 +2033,12 @@ func _blade_contacts(cast: Array) -> void:
 	for rig: Actor in cast: rig.seat()
 	for cut: Array in cuts: cut[0].motion.finish_jacket_contact(cut[0],cut[1],cut[2],cut[3])
 
+# Whether the fighter crouches, or dives.
+func _low() -> bool:
+	if mode not in ["swim","dive"]: return crouching
+	crouching = false
+	return held.has(KEY_X)
+
 func _key(code: Key) -> int:
 	return int(held.has(code))
 
@@ -1969,6 +2106,11 @@ func _predict(target_time: float, age: float, present := false) -> Vector3:
 	geometry.predict_doors()
 	var cursor := target_time-age
 	var input := confirmed_input
+	var commands: Array = pending
+	var root: Dictionary = arms.claws.hold(arms.claws_told(),seat,tick,cursor) if mode=="ground" else MoleClaw.NONE
+	if not root.is_empty():
+		commands = MoleClaw.held(input,pending,cursor,root)
+		input = commands.pop_front()
 	var state := mode
 	var velocity := Vector2(motion[0],motion[1])/1000.0
 	var vertical := float(motion[2])/1000.0
@@ -1989,8 +2131,8 @@ func _predict(target_time: float, age: float, present := false) -> Vector3:
 	# A walking tick that an input splits, its part before the input: walked whole with the rest.
 	var stride := Vector3.ZERO
 	var stride_time := 0.0
-	for index in range(pending.size()+1):
-		var end := target_time if index==pending.size() else clampf(pending[index].at,cursor,target_time)
+	for index in range(commands.size()+1):
+		var end: float = target_time if index==commands.size() else clampf(commands[index].at,cursor,target_time)
 		var elapsed := end-cursor
 		var dir: Vector2 = input.move
 		var desired := dir*(1.5 if int(input.buttons)&4 else 4.3)*factor(1.02)
@@ -2138,8 +2280,9 @@ func _predict(target_time: float, age: float, present := false) -> Vector3:
 					stride_time = 0.0
 			velocity = dir*(4.3-2.8*bend)*factor(1.02)
 		elif state not in ["ground","vault"]: bend = 0.0  # A vault keeps its tuck from one input sample to the next.
-		if index==pending.size(): break
-		var cmd: Dictionary = pending[index]
+		# A leap that a claw still holds back comes after the moment asked for.
+		if index==commands.size() or float(commands[index].at)>target_time: break
+		var cmd: Dictionary = commands[index]
 		var pressed := int(cmd.buttons) & ~int(input.buttons)
 		if state=="ground":
 			if pressed&1 and not cmd.move.is_zero_approx() and not (int(cmd.buttons)&4):
@@ -2191,6 +2334,18 @@ func _ground_picture(target: Vector3, dt: float, age: float) -> Vector3:
 	if absf(geometry.support(corrected,0.0)-target.y)>.001: return target
 	return corrected
 
+func _scan_key(key: Key) -> void:
+	if not scan_hold:
+		if send_panel.is_valid(): send_panel.call(106)
+		return
+	scan_keys[key] = true
+	latched |= SCAN  # A tap shorter than a sample still asks.
+
+func _buttons() -> int:
+	# A Shooter panel opened over a held V takes the key.
+	if arms.panel_hand()>=0: scan_keys.erase(KEY_V)
+	return latched | (0 if scan_keys.is_empty() else SCAN) | _key(KEY_SHIFT) | (_key(KEY_SPACE)<<1) | (int(_low())<<2)
+
 func _process(dt: float) -> void:
 	if not is_visible_in_tree() or not (active or staged): return
 	clock = Time.get_ticks_usec()/1000000.0
@@ -2224,11 +2379,12 @@ func _process(dt: float) -> void:
 	if ended_at >= 0.0 and clock-ended_at >= ending_hold:
 		ended_at = -1.0
 		finished.emit()
+	_hold_tuning()
 	var turn := Vector2(_key(KEY_RIGHT)-_key(KEY_LEFT),_key(KEY_DOWN)-_key(KEY_UP)).limit_length()
 	camera.look(turn*dt*2.35*sensitivity/camera.SENSITIVITY)
 	var keys := Vector2(_key(KEY_D)-_key(KEY_A),_key(KEY_S)-_key(KEY_W))
 	var move: Vector2 = camera.movement(keys)
-	var buttons := latched | _key(KEY_SHIFT) | (_key(KEY_SPACE)<<1) | (_key(KEY_X)<<2)
+	var buttons := _buttons()
 	var hands := 0
 	for side in 2:
 		if hand_held[side]: hands |= 1<<side
@@ -2252,6 +2408,7 @@ func _process(dt: float) -> void:
 	# At a building's entrance the closed volume gives way to its rooms, as on the worker.
 	geometry.approach(pictured)
 	var age := _age()
+	arms.claws.overdue(clock)
 	var predicted := _predict(clock,age,true)
 	pictured = _ground_picture(predicted,dt,age)
 	# The body tucks through a window (0.15 s), as it does for the crouch key (0.22 s).
@@ -2278,7 +2435,10 @@ func _process(dt: float) -> void:
 		if send_move.call(sequence+1,axes,sight.front,buttons | (16 if left_shoulder else 0) | (32 if bailing else 0),hands,presses,cycles,sight.vector,sight.range):
 			sequence += 1
 			command_time = clampf(input_changed_at,clock-minf(dt,PERIOD),clock) if digital_edge else clock
+			var before: Dictionary = confirmed_input if pending.is_empty() else pending.back()
 			pending.append({"seq":sequence,"at":command_time,"move":Vector2(axes[0],axes[1])/1000.0,"buttons":buttons})
+			if not arms.claws.own.is_empty() and command_time<arms.claws.hold(arms.claws_told(),seat,tick,state_time).loose:
+				arms.claws.keep(before,pending.back())
 			last_move = move
 			last_keys = keys
 			last_buttons = buttons
@@ -2316,12 +2476,16 @@ func _process(dt: float) -> void:
 		cast.append(rig)
 	_blade_contacts(cast)
 	arms.draw(clock)
+	hud.arcs.stand(owner_rig.actor.pos,owner_rig.actor.facing)
+	cover.read(arms.latest,clock,camera.global_position,_spot,hud.bars)
 	_frame_owner(optical_eye)
 	# The seat's own radar: what the worker returned, about the fighter as it is pictured.
 	if hud.radar:
 		var radio: Dictionary = arms.radar()
 		hud.radar.read_eye(camera,pictured,RADAR_RANGE,radio.grants,radio.mark)
-		if mode!="out": hud.read_reports(tick)
+		if mode!="out":
+			hud.read_reports(tick)
+			hud.read_signs(tick,"J" if arms.panel_hand()>=0 else "V")
 		if not radio.notice.is_empty() and int(radio.notice[0])>last_call_notice:
 			last_call_notice = int(radio.notice[0])
 			match radio.notice[1]:

@@ -49,7 +49,11 @@ var gun_composite_recipe := {"main":[],"sub":[]}
 var draft_composite := false
 var draft_recipe: Array = []
 var gun_draft := Vector3i(4,4,4)
-var shooter_draft: Dictionary = {}
+const ShooterDot := preload("res://client/shooter_dot.gd")
+var shooter_drafts: Array = [] # The loadout's own setting, then this PC's two presets.
+var shooter_preset := 0
+var shooter_presets := preload("res://client/shooter_presets.gd").new()
+var agent_id := "" # Whose presets they are.
 var scope_defaults: Array[Dictionary]
 var shooter_defaults: Array[Dictionary]
 var viper_paths := preload("res://client/fitting_paths.gd").new()
@@ -162,7 +166,7 @@ func back() -> void:
 		_: closed.emit()
 
 func _place(control: Control, box: Rect2) -> void:
-	if control is Range or control is LineEdit or control is OptionButton or control is ViperPad:
+	if control is Range or control is LineEdit or control is OptionButton or control is ViperPad or control is ShooterDot:
 		control.add_to_group("fitting_control")
 	control.position = box.position
 	control.size = box.size
@@ -451,8 +455,9 @@ func _open_round_settings(side: int, index: int) -> void:
 		_draw_gun_tuning()
 	else:
 		var id := viper_paths.slot_id(Readout.index_for(hand,main_on_left),index)
-		shooter_draft = shooter_defaults[id].duplicate(true)
-		shooter_draft.allocation = ShooterAllocation.starting_values(shooter_draft)
+		shooter_preset = 0
+		shooter_drafts = [shooter_defaults[id].duplicate(true)]+shooter_presets.pair(agent_id,id,shooter_defaults[id].tracking)
+		for draft: Dictionary in shooter_drafts: draft.allocation = ShooterAllocation.starting_values(draft)
 		_draw_shooter_settings()
 
 func _leave_round_settings() -> void:
@@ -466,72 +471,76 @@ func _draw_shooter_settings(focus := "") -> void:
 	var arm := Readout.index_for(_selected_hand(),main_on_left)
 	var id := viper_paths.slot_id(arm,selected_slot)
 	var chip: String = (main_slots if selected_side==0 else sub_slots)[selected_slot]
+	var draft: Dictionary = shooter_drafts[shooter_preset]
 	_begin("shooter_settings")
 	_sheet("Shooter settings",word("%s HAND   /   SLOT %02d")%[word("LEFT" if arm==0 else "RIGHT"),selected_slot+1])
-	_text(word(chip),134,207,390,43,30,INK,"display")
-	_text("Distribute 12 points among power, speed and range.",538,207,580,43,18,MUTED,"body",HORIZONTAL_ALIGNMENT_RIGHT)
-	var shares: Vector3i = shooter_draft.allocation
-	for axis in 3:
-		var label: String = ["Default power","Default speed","Default range"][axis]
-		var x := 134+axis*344
-		_text(label,x,252,285,33,21,INK,"display")
-		var lower := _button("−",Rect2(x,291,46,42),_adjust_shooter_output.bind(axis,-1))
-		var value := _text(str(shares[axis]),x+50,291,66,42,26,MINT,"mono",HORIZONTAL_ALIGNMENT_CENTER)
-		var higher := _button("+",Rect2(x+120,291,46,42),_adjust_shooter_output.bind(axis,1))
-		lower.name = "OutputLess%d"%axis
-		value.name = "OutputValue%d"%axis
-		higher.name = "OutputMore%d"%axis
-		lower.accessibility_name = word("Decrease %s")%word(label)
-		higher.accessibility_name = word("Increase %s")%word(label)
-		lower.disabled = shares[axis]<=ShooterAllocation.MIN_SHARE
-		higher.disabled = shares[axis]>=ShooterAllocation.MAX_SHARE
-		if focus==lower.name: (higher if lower.disabled else lower).grab_focus()
-		if focus==higher.name: (lower if higher.disabled else higher).grab_focus()
-	_rect(134,350,984,1,LINE)
-	var first := _shooter_choices("Default cube pieces",365,"Pieces",ShooterAllocation.PIECES,shooter_draft.pieces,
-		func(value: int): shooter_draft.pieces = value)
+	_text(word(chip),134,207,380,43,30,INK,"display")
+	for i in 3:
+		var tab := _button("",Rect2(538+i*195,207,185,43),func():
+			shooter_preset = i
+			_draw_shooter_settings("Preset%d"%i),false,i==shooter_preset)
+		tab.name = "Preset%d"%i
+		tab.text = "%d %s"%[i+1,word(ShooterDot.caption(shooter_drafts[i].allocation))]
+		if focus==tab.name: tab.grab_focus()
+	var dot := ShooterDot.new()
+	dot.name = "ShooterDot"
+	dot.accessibility_name = word("Distribute 12 points among power, speed and range.")
+	dot.font = mono_font
+	dot.shares = draft.allocation
+	dot.pieces = draft.pieces
+	dot.edit_here()
+	_place(dot,Rect2(134,262,560,170))
+	_text("Distribute 12 points among power, speed and range.",720,262,398,56,18,MUTED,"body",HORIZONTAL_ALIGNMENT_LEFT,true)
+	_text("Pieces",720,326,398,33,21,INK,"display")
+	var cuts := _shooter_choices(Rect2(720,364,72,42),"Default cube pieces","Pieces",ShooterAllocation.PIECES,draft.pieces,
+		func(value: int):
+			draft.pieces = value
+			dot.pieces = value)
+	dot.changed.connect(func():
+		draft.allocation = dot.shares
+		draft.pieces = dot.pieces
+		cuts[ShooterAllocation.PIECES.find(dot.pieces)].set_pressed_no_signal(true)
+		stage.get_node("Preset%d"%shooter_preset).text = "%d %s"%[shooter_preset+1,word(ShooterDot.caption(dot.shares))])
 	if chip=="Hound":
-		_shooter_choices("Default tracking",422,"Tracking",range(ShooterAllocation.HOUND_TRACKING_MAX+1),shooter_draft.tracking,
-			func(level: int): shooter_draft.tracking = level)
-		_text("0 or Straight disables tracking.",810,422,310,42,16,MUTED)
-		_shooter_choices("Default pattern",479,"Pattern",Catalog.HOUND_MODES,shooter_draft.pattern,
-			func(mode: int): shooter_draft.pattern = mode)
+		_text("Tracking",134,440,250,42,21,INK,"display")
+		_shooter_choices(Rect2(399,440,72,42),"Tracking","Tracking",range(ShooterAllocation.HOUND_TRACKING_MAX+1),draft.tracking,
+			func(level: int): draft.tracking = level)
+		_text("0 or Straight disables tracking.",810,440,310,42,16,MUTED)
+		_text("Default pattern",134,488,250,42,21,INK,"display")
+		_shooter_choices(Rect2(399,488,151,42),"Default pattern","Pattern",Catalog.HOUND_MODES,shooter_drafts[0].pattern,
+			func(mode: int): shooter_drafts[0].pattern = mode)
 	_text(word("Adjust in battle with %s.")%("Ctrl+Z" if arm==0 else "Ctrl+C"),134,557,620,51,18,MUTED)
 	_rect(134,539,984,1,LINE)
 	_button("Cancel",Rect2(787,557,152,51),_leave_round_settings)
-	_button("Apply",Rect2(953,557,165,51),func():
-		shooter_defaults[id].allocation = [shares.x,shares.y,shares.z]
-		shooter_defaults[id].pieces = shooter_draft.pieces
-		if chip=="Hound":
-			shooter_defaults[id].tracking = shooter_draft.tracking
-			shooter_defaults[id].pattern = shooter_draft.pattern
-		_remember_fit()
-		_leave_round_settings(),true)
-	if focus.is_empty(): first.grab_focus()
+	_button("Apply",Rect2(953,557,165,51),_apply_shooter.bind(id,chip),true)
+	if focus.is_empty(): dot.grab_focus()
 
-func _adjust_shooter_output(axis: int, delta: int) -> void:
-	shooter_draft.allocation = ShooterAllocation.shifted(shooter_draft.allocation,axis,delta)
-	_draw_shooter_settings(("OutputMore" if delta>0 else "OutputLess")+str(axis))
+func _apply_shooter(id: int, chip: String) -> void:
+	var before: Array = shooter_presets.pair(agent_id,id,shooter_defaults[id].tracking)
+	var plain := shooter_drafts.map(func(draft: Dictionary) -> Dictionary:
+		return draft.merged({"allocation":[draft.allocation.x,draft.allocation.y,draft.allocation.z]},true))
+	for key: String in ["allocation","pieces"]+(["tracking","pattern"] if chip=="Hound" else []):
+		shooter_defaults[id][key] = plain[0][key]
+	if plain.slice(1)!=before: shooter_presets.keep(agent_id,id,plain.slice(1))
+	_remember_fit()
+	_leave_round_settings()
 
-func _shooter_choices(label: String, y: int, prefix: String, values: Array, selected: int, choose: Callable) -> Button:
-	_text(label,134,y,250,42,21,INK,"display")
+func _shooter_choices(first: Rect2, label: String, prefix: String, values: Array, selected: int, choose: Callable) -> Array[Button]:
 	var group := ButtonGroup.new()
-	var current: Button
+	var options: Array[Button] = []
 	var named := values[0] is String
-	var width := 151 if named else 72
 	for i in values.size():
 		var value: int = i if named else values[i]
 		var caption := word(str(values[i]))
-		var option := _button(caption,Rect2(399+i*(width+8),y,width,42),choose.bind(value))
+		var option := _button(caption,Rect2(first.position+Vector2(i*(first.size.x+8),0),first.size),choose.bind(value))
 		option.name = prefix+str(value)
 		option.accessibility_name = "%s · %s"%[word(label),caption]
 		option.toggle_mode = true
 		option.button_group = group
 		option.add_theme_stylebox_override("pressed",Style.box(MINT.darkened(0.55),MINT))
-		if value==selected:
-			option.set_pressed_no_signal(true)
-			current = option
-	return current
+		option.set_pressed_no_signal(value==selected)
+		options.append(option)
+	return options
 
 func _draw_gun_tuning(focus := "") -> void:
 	_begin("gun_tuning")
@@ -653,7 +662,7 @@ func _draw_trigger_set(focus_target := "slot") -> void:
 	if focus_target=="equip" and selected=="": clear_button.grab_focus()
 	var guidance: String = Catalog.HELP.get(selected,"Choose a trigger for this slot.")
 	if selected=="Scorpion":
-		guidance = "Click cuts. Ctrl+click uses the shape you select with Ctrl+Z (left) or Ctrl+C (right). Straight reaches farthest. Split needs Skill 4, Fan needs 8. Z/C braces a lost leg. Two free Scorpions can use Mantis."
+		guidance = "Click cuts. Ctrl+click uses the long blade, which splits up close (Skill 4, 8). Ctrl+Z (left) or Ctrl+C (right) sends a Mole Claw. Z/C covers a wound or lost leg. Two free Scorpions can use Mantis."
 	var form := main_gun if selected_side==0 else sub_gun
 	var is_gun_round := gun_slots(_selected_hand())[selected_slot]!=null
 	if is_gun_round:

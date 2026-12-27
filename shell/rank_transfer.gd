@@ -166,7 +166,7 @@ func _axes(values: Array, size_required: int) -> bool:
 func move(sequence: int, movement: Array, aim: Array, buttons: int, hands := 0, presses := 0, cycles := 0, sight: Array = [], reach := 0) -> bool:
 	if phase != "paired" or field_state != "ready" or not _same_account():
 		return false
-	if sequence <= last_seq or sequence > SAFE_INT or buttons < 0 or buttons > 63:
+	if sequence <= last_seq or sequence > SAFE_INT or buttons < 0 or buttons > 127:
 		return false
 	if hands < 0 or hands > 15 or presses < 0 or presses > 255 or cycles < 0 or cycles > 255:
 		return false
@@ -204,6 +204,11 @@ func panel(edge: int, sight: Array = [], reach := 0) -> bool:
 		if edge not in [99,100] or not _axes(sight,3) or reach<0 or reach>65535: return false
 		return _send({"v":1,"op":"panel","edge":edge,"sight":sight,"reach":reach})
 	return _send({"v":1,"op":"panel","edge":edge})
+
+# A Shooter slot's [power, speed, range, pieces, tracking] for its next cube, all at once.
+func tune(slot: int, values: Array) -> bool:
+	if phase != "paired" or field_state != "ready" or not _same_account(): return false
+	return _send({"v":1,"op":"tune","slot":slot,"shares":values.slice(0,3),"pieces":values[3],"tracking":values[4]})
 
 # A loose Viper's saved routes after an edit in the field menu, in thousandths, in
 # the worker's order (the default route first). `mapping` says where each of the

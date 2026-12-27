@@ -93,6 +93,7 @@ def build(engine, windows, *, stage=None, candidate=None, code_only=False, walk_
             "fitting_reticle.gd", "fitting_scope_preview.gd", "fitting_text.gd",
             "menu_style.gd", "parameter_chart.gd", "trigger_set.gd",
             "viper_pad.gd", "city_field_hud.gd", "city_radar.gd",
+            "hand_sign.gd", "shooter_dot.gd", "shooter_presets.gd", "hit_arcs.gd", "wear_bars.gd",
         )
         for name in editor_scripts:
             shutil.copyfile(PROJECT / "client" / name, shared / name)
@@ -100,7 +101,7 @@ def build(engine, windows, *, stage=None, candidate=None, code_only=False, walk_
             shutil.copyfile(PROJECT / "client/studio/scope_lane.bin", shared / "studio/scope_lane.bin")
         for name in ("studio_wardrobe.gdshader", "portrait_depth.gdshaderinc"):
             shutil.copyfile(PROJECT / "client" / name, shared / name)
-        for name in ("menu_music.gd", "startup_cube.gd"):
+        for name in ("menu_music.gd", "menu_sound_pin.gd", "startup_cube.gd"):
             for path in (PROJECT / "client").glob(name + "*"):
                 shutil.copy2(path, shared / path.name)
         env = {key: value for key, value in os.environ.items() if key.upper() in {

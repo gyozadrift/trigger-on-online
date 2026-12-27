@@ -10,6 +10,7 @@ const BLAST := Color("#ffe3a0")
 const PAD_CYAN := Color("#45e6f2")
 const SWING := Color("#f3f1c4")
 const STEEL_WIRE := Color("#c4c6cc")
+const LEAD := Color("#5f6874")
 const SHIELD_FACE := Color("#54dcb0")
 # Both shield shaders mix 18% of a light blue into their tint; this one comes out as SHIELD_FACE.
 const SHIELD_TINT := Color("#00d897")
@@ -228,7 +229,7 @@ func _shader(text: String) -> Shader:
 func _projectile(f: Dictionary, tint: Color, models: Dictionary) -> void:
 	var weighted: bool = f.kind=="lead" or f.get("weighted",false)
 	if _paint==null and not weighted: return super(f,tint,models)
-	var hue: Color = Color("a99cb9") if weighted else _paint
+	var hue: Color = LEAD if weighted else _paint
 	var rifle: bool = Combat.RIFLE_TRAIL.has(f.kind) or f.kind=="lead"
 	var trail: PackedVector3Array = f.trail
 	if f.has("launch"):

@@ -101,7 +101,7 @@ class PreparedShaders(unittest.TestCase):
         self.assertFalse((self.cache / self.path).parent.exists())
         self.assertEqual(native.read_bytes(), b"compiled on the current driver")
         tables = [path.read_bytes() for path in family.glob("*.cache") if path != native]
-        self.assertEqual(tables, [struct.pack("<4s6I", b"GLSC", 3, 4, 0, 0, 0, 0)] * 14)
+        self.assertEqual(tables, [struct.pack("<4s6I", b"GLSC", 3, 4, 0, 0, 0, 0)] * 16)
 
     def test_unknown_active_engine_family_is_left_alone(self):
         scene = self.cache / "SceneShaderGLES3"

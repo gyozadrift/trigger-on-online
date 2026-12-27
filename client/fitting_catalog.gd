@@ -24,10 +24,10 @@ const HELP := {
 	# Frozen trigger_catalog.gd:29's two lines, which hold online; this game's shield rule opens the second
 	# so the Attacker page fits its list without scrolling, as frozen's.
 	"Raygust": "The blade blocks on contact. Z (left) / C (right) switches forms.\nThe shield stays up. With Thruster fitted, Ctrl + click boosts either form.",
-	"Scorpion": "Click to cut. Ctrl+click uses the selected shape.\nCtrl+Z (left) or Ctrl+C (right) cycles shapes.\nStraight at any Skill. Split at Skill 4. Fan at Skill 8.\nSkill strengthens shoulder blades and supported kicks.\nZ/C braces or releases a missing leg. Click to kick.\nTwo legs lost? Walk on supports. Roll at 8, master it at 9.\nWith two free Scorpions, click both buttons for Mantis.",
+	"Scorpion": "Click to cut. Ctrl+click cuts with the long blade.\nUp close it splits: Split at Skill 4, Fan at Skill 8.\nCtrl+Z (left) or Ctrl+C (right) sends a Mole Claw under the floor.\nSkill strengthens shoulder blades and supported kicks.\nZ/C covers a wound or lost leg. Click to kick.\nTwo legs lost? Walk on supports. Roll at 8, master it at 9.\nWith two free Scorpions, click both buttons for Mantis.",
 	"Asteroid": "Click to form, then click to fire straight.\nHold Ctrl when forming for a wider volley.",
 	"Viper": "Aim at a rival for a side hit, or a wall to bend beyond it.\nClick to form, then click to fire the selected path.\nZ (left) or C (right) cycles paths. Ctrl mirrors the route.",
-	"Hound": "Click to form, then click to fire. Ctrl + click targets by sight.\nCtrl+Z (left) or Ctrl+C (right) opens adjustment.\nV raises tracking, Ctrl+V lowers it. B cycles the pattern.",
+	"Hound": "Click to form, then click to fire. Ctrl + click targets by sight.\nTap Ctrl+Z (left) or Ctrl+C (right) for the next preset.\nHold it to set the bullets. Z or C cycles the pattern.",
 	"Meteor": "Click to form, then click to launch. Direct hits deal extra damage.\nShoot a held, scattered or flying piece to detonate it.\nWith Lead Bullet, the burst coats exposed surfaces in a thin layer of lead.",
 	"Egret": "More trion extends reach. Press F for the 4–16× scope.\nSupport the rifle with your other arm. Skill 9 allows one-handed fire.",
 	"Lightning": "A light rifle you can fire one-handed while moving.\nMore trion increases shot speed. Press F for the fixed 3× side sight.",
@@ -42,7 +42,7 @@ const HELP := {
 	# Frozen trigger_catalog.gd:43.
 	"Bagworm Tag": "Takes a whole bank. Masks radar from transfer and slowly drains trion.\nChameleon suspends the Tag. Your other bank stays available.",
 	"Chameleon": "Click to turn invisible. Radar can still detect you.\nClick again to reappear and use other triggers.",
-	"Senku": "Equip on the same hand as Kogetsu.\nSelect Senku and Ctrl+click to extend the blade.",
+	"Senku": "Equip on the same hand as Kogetsu.\nHold Kogetsu and Ctrl+click to extend the blade.",
 	"Genyo": "Equip on the same hand as Kogetsu.\nZ (left) or C (right) cycles the fitted options.\nSelect Genyo L or R, then Ctrl+click to bend the blade.",
 	"Thruster": "Equip on the same hand as Raygust.\nCtrl+click to boost the blade or shield.\nLeave room to lunge. A point-blank boost can overshoot.\nWhile airborne, aim up or down. Skill allows sharper turns.",
 	"Lead Bullet": "Select opposite a sniper rifle or any ordinary Shooter or Gunner bullet.\nShots pass through Shield and attach a weight without wounding.\nMeteor spreads a thin coating that flakes off as the target moves.\nWeighted Ibis is very slow and leaves the heaviest weight.",
